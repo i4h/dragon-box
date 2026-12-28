@@ -1,35 +1,48 @@
+import { sha256 } from './hash'
+
 const KEY = 'dragon-box-open'
 /** Long enough for a dictation keyboard that switches to its own app. */
 const GRACE = 2 * 60 * 1000
 
 /**
- * Whether the box is open. It lives in the given storage, so the box stays open
- * when the phone drops and reloads the page while he is away for a moment.
+ * Whether the box is open. The given storage holds the last moment he was here,
+ * so the box stays open if the phone drops the app while he is away for a moment.
  */
 export class Lock {
+  private here = false
+
   constructor(
     private readonly storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>,
     private readonly now: () => number,
   ) {}
 
   open(): void {
-    this.storage.setItem(KEY, 'here')
+    this.here = true
+    this.touch()
   }
 
   close(): void {
+    this.here = false
     this.storage.removeItem(KEY)
+  }
+
+  /** Call this now and then, in case the phone ends the app without warning. */
+  touch(): void {
+    if (this.here) this.storage.setItem(KEY, String(this.now()))
   }
 
   /** He switched to another app or put the phone away. */
   left(): void {
-    if (this.storage.getItem(KEY) === 'here') this.storage.setItem(KEY, String(this.now()))
+    this.touch()
+    this.here = false
   }
 
   /** Asking also counts as coming back. */
   isOpen(): boolean {
-    const state = this.storage.getItem(KEY)
-    if (state === null) return false
-    if (state !== 'here' && this.now() - Number(state) > GRACE) {
+    if (this.here) return true
+    const last = this.storage.getItem(KEY)
+    if (last === null) return false
+    if (this.now() - Number(last) > GRACE) {
       this.close()
       return false
     }
@@ -57,14 +70,9 @@ export interface Pin { salt: string; hash: string }
 export async function makePin(digits: string): Promise<Pin> {
   if (!/^\d{4}$/.test(digits)) throw new Error('a PIN has four digits')
   const salt = crypto.randomUUID()
-  return { salt, hash: await sha256(salt + digits) }
+  return { salt, hash: await sha256(new TextEncoder().encode(salt + digits)) }
 }
 
 export async function checkPin(pin: Pin, digits: string): Promise<boolean> {
-  return (await sha256(pin.salt + digits)) === pin.hash
-}
-
-async function sha256(text: string): Promise<string> {
-  const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))
-  return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')
+  return (await sha256(new TextEncoder().encode(pin.salt + digits))) === pin.hash
 }

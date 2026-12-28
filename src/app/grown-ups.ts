@@ -1,5 +1,5 @@
 import { backupSaved, makeBackup, restoreBackup } from '../box/backup'
-import { BIN_DAYS, DAY, type Settings, binned, getSettings, restore, saveSettings, treasures } from '../box/store'
+import { BIN_DAYS, DAY, type Settings, binned, emptyBin, getSettings, restore, saveSettings, treasures } from '../box/store'
 import { enroll, match } from '../voice/match'
 import { listen } from '../voice/microphone'
 import { el } from './dom'
@@ -13,9 +13,13 @@ const REMIND_DAYS = 30
 
 export const grownUps: Screen = (host, go) => {
   let here = true
+  /** Ends any recording when its part of this area is left. */
+  let leaving = new AbortController()
   const urls: string[] = []
 
   async function overview() {
+    leaving.abort()
+    leaving = new AbortController()
     const [settings, kept, thrown] = await Promise.all([getSettings(), treasures(), binned()])
     if (!here) return
     host.replaceChildren(el('div', { className: 'page' },
@@ -30,6 +34,8 @@ export const grownUps: Screen = (host, go) => {
           t.kind === 'text' ? el('span', { className: 'snippet' }, t.text) : thumbnail(t.bytes, t.type),
           el('span', {}, `${days} days left`),
           button('load', 'Put back', 'restore-treasure', () => void restore(t.id).then(overview), { quiet: true }))
+      }), button('bin', 'Empty the bin now', 'empty-bin', () => {
+        if (confirm('Delete everything in the bin for good?')) void emptyBin().then(overview)
       })) : null,
       moreCard(settings)))
   }
@@ -63,7 +69,7 @@ export const grownUps: Screen = (host, go) => {
       const heard = await listen({
         onReady: () => { result.textContent = 'Speak now!' },
         onLevel: () => {},
-      }).catch(() => ({ kind: 'interrupted' as const }))
+      }, undefined, leaving.signal).catch(() => ({ kind: 'interrupted' as const }))
       const fit = enroll(settings.setup!)
       const answer = heard.kind === 'ok' && fit.ok ? match(fit.profile, heard.samples) : null
       if (answer?.kind === 'scored') {
@@ -78,7 +84,7 @@ export const grownUps: Screen = (host, go) => {
       el('p', {}, 'The vault opens at this score or above. If it turns him away, make it friendlier.'),
       attempt, result,
       button('voice', 'Record his voice again', 'new-voice', () => inside('His voice', teach(setup =>
-        void saveSettings({ setup }).then(overview)))))
+        void saveSettings({ setup }).then(overview), leaving.signal))))
   }
 
   function backupCard(settings: Settings, hasTreasures: boolean) {
@@ -92,8 +98,8 @@ export const grownUps: Screen = (host, go) => {
         await backupSaved(new Date())
         await overview()
       } catch (error) {
-        const name = (error as Error).name
-        result.textContent = name === 'NotAllowedError' ? 'Please tap once more.' : 'No backup was saved.'
+        console.error(error)
+        result.textContent = 'No backup was saved.'
         save.disabled = false
       }
     })
@@ -133,13 +139,23 @@ export const grownUps: Screen = (host, go) => {
   void overview()
   return () => {
     here = false
+    leaving.abort()
     urls.forEach(url => URL.revokeObjectURL(url))
   }
 }
 
-/** Through the phone's share sheet if it takes such files, otherwise as a download. */
+/**
+ * Through the phone's share sheet if it takes such files, otherwise as a download.
+ * Android says it can share them, then refuses.
+ */
 async function saveFile(file: File): Promise<void> {
-  if (navigator.canShare?.({ files: [file] })) return navigator.share({ files: [file] })
+  if (navigator.canShare?.({ files: [file] })) {
+    try {
+      return await navigator.share({ files: [file] })
+    } catch (error) {
+      if ((error as Error).name === 'AbortError') throw error
+    }
+  }
   const link = el('a', { href: URL.createObjectURL(file), download: file.name })
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 60_000)

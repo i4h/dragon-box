@@ -1,6 +1,8 @@
+import { sha256 } from './hash'
 import { type Treasure, addMissing, allTreasures, saveSettings } from './store'
 
 const MAGIC = 'DRAGONBOX1\n'
+const CHECKSUM = 64
 const NEWLINE = 10
 
 type Entry = { id: string; createdAt: string; removedAt: string | null } & (
@@ -8,7 +10,7 @@ type Entry = { id: string; createdAt: string; removedAt: string | null } & (
   | { kind: 'text'; text: string }
 )
 
-/** The magic line, one JSON line describing every treasure, then the bytes of the pictures in order. */
+/** The magic line, a checksum of all that follows, one JSON line describing every treasure, then the bytes of the pictures in order. */
 export async function makeBackup(): Promise<Blob> {
   const all = await allTreasures()
   const pictures: ArrayBuffer[] = []
@@ -18,12 +20,13 @@ export async function makeBackup(): Promise<Blob> {
     pictures.push(bytes)
     return { ...rest, size: bytes.byteLength }
   })
-  return new Blob([MAGIC, JSON.stringify(entries), '\n', ...pictures], { type: 'application/octet-stream' })
+  const content = new Blob([JSON.stringify(entries), '\n', ...pictures])
+  return new Blob([MAGIC, await sha256(await content.arrayBuffer()), '\n', content], { type: 'application/octet-stream' })
 }
 
 /** Returns how many treasures were added. The whole file is checked before anything is saved. */
 export async function restoreBackup(file: Blob): Promise<number> {
-  const treasures = parse(await file.arrayBuffer())
+  const treasures = await parse(await file.arrayBuffer())
   if (!treasures) throw new Error('This is not a dragon box file')
   return addMissing(treasures)
 }
@@ -32,14 +35,17 @@ export async function backupSaved(now: Date): Promise<void> {
   await saveSettings({ lastBackup: now.toISOString() })
 }
 
-function parse(file: ArrayBuffer): Treasure[] | null {
-  const bytes = new Uint8Array(file)
-  if (new TextDecoder().decode(bytes.subarray(0, MAGIC.length)) !== MAGIC) return null
-  const end = bytes.indexOf(NEWLINE, MAGIC.length)
+async function parse(file: ArrayBuffer): Promise<Treasure[] | null> {
+  const start = MAGIC.length + CHECKSUM + 1
+  const head = new TextDecoder().decode(file.slice(0, start))
+  const content = file.slice(start)
+  if (head !== `${MAGIC}${await sha256(content)}\n`) return null
+  const bytes = new Uint8Array(content)
+  const end = bytes.indexOf(NEWLINE)
   if (end < 0) return null
   let entries: unknown
   try {
-    entries = JSON.parse(new TextDecoder().decode(bytes.subarray(MAGIC.length, end)))
+    entries = JSON.parse(new TextDecoder().decode(bytes.subarray(0, end)))
   } catch {
     return null
   }
@@ -49,7 +55,7 @@ function parse(file: ArrayBuffer): Treasure[] | null {
     if (entry.kind === 'text') return entry
     const { size, ...rest } = entry
     at += size
-    return { ...rest, bytes: file.slice(at - size, at) }
+    return { ...rest, bytes: content.slice(at - size, at) }
   })
   return at === bytes.length ? treasures : null
 }

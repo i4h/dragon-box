@@ -53,12 +53,23 @@ test('a cut-off file changes nothing', async () => {
   expect(await store.treasures()).toEqual([])
 })
 
+test('damaged picture bytes are refused, and the good file still works after', async () => {
+  await fill()
+  const good = new Uint8Array(await (await backup.makeBackup()).arrayBuffer())
+  const damaged = good.slice()
+  damaged[damaged.length - 1] ^= 1
+  await newPhone()
+  await expect(backup.restoreBackup(new Blob([damaged]))).rejects.toThrow(refusal)
+  expect(await backup.restoreBackup(new Blob([good]))).toBe(4)
+})
+
 test.each(['', 'hello', 'DRAGONBOX1\n[{"id":1}]\n', 'DRAGONBOX1\n{}\n', 'DRAGONBOX1\nnull\n'])('another file is refused: %j', async text =>
   expect(backup.restoreBackup(new Blob([text]))).rejects.toThrow(refusal))
 
 test('a backup holds no voice or PIN', async () => {
   await store.saveSettings({ pin: { salt: 'SALTY', hash: 'HASHY' }, setup: [Float32Array.of(1)] })
-  expect(await (await backup.makeBackup()).text()).toBe('DRAGONBOX1\n[]\n')
+  const text = await (await backup.makeBackup()).text()
+  expect(text).toMatch(/^DRAGONBOX1\n[0-9a-f]{64}\n\[\]\n$/)
 })
 
 test('only backupSaved sets lastBackup', async () => {

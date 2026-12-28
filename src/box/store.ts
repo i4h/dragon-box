@@ -1,4 +1,4 @@
-import { type DBSchema, openDB } from 'idb'
+import { type DBSchema, type IDBPDatabase, openDB } from 'idb'
 
 export type Treasure = { id: string; createdAt: string; removedAt: string | null } & (
   | { kind: 'picture'; bytes: ArrayBuffer; type: string }
@@ -19,17 +19,41 @@ const DEFAULTS: Settings = { pin: null, setup: null, strictness: 51, readingLang
 export const BIN_DAYS = 30
 export const DAY = 24 * 60 * 60 * 1000
 
+type Kept<T> = T extends unknown ? Omit<T, 'removedAt'> : never
+
 interface BoxDB extends DBSchema {
-  treasures: { key: string; value: Treasure }
+  treasures: { key: string; value: Kept<Treasure> }
+  /** When each treasure in the bin was thrown away. Apart, so that a full phone need not write the picture again. */
+  removed: { key: string; value: string }
   settings: { key: string; value: Partial<Settings> }
 }
 
-const db = openDB<BoxDB>('dragon-box', 1, {
-  upgrade(db) {
-    db.createObjectStore('treasures', { keyPath: 'id' })
-    db.createObjectStore('settings')
-  },
-})
+let connection: Promise<IDBPDatabase<BoxDB>> | null = null
+
+function connect(): Promise<IDBPDatabase<BoxDB>> {
+  connection ??= openDB<BoxDB>('dragon-box', 1, {
+    upgrade(db) {
+      db.createObjectStore('treasures', { keyPath: 'id' })
+      db.createObjectStore('removed')
+      db.createObjectStore('settings')
+    },
+    terminated() {
+      connection = null
+    },
+  })
+  return connection
+}
+
+/** Safari drops the connection when the app has been in the background, so a lost one is opened again. */
+async function use<T>(work: (db: IDBPDatabase<BoxDB>) => Promise<T>): Promise<T> {
+  try {
+    return await work(await connect())
+  } catch (error) {
+    connection = null
+    if (!['InvalidStateError', 'UnknownError'].includes((error as Error).name)) throw error
+    return work(await connect())
+  }
+}
 
 let latest = 0
 /** Never the same moment twice, so that "newest first" is always clear. */
@@ -39,7 +63,8 @@ function moment(): string {
 }
 
 async function add(treasure: Treasure): Promise<Treasure> {
-  await (await db).add('treasures', treasure)
+  const { removedAt: _, ...kept } = treasure
+  await use(db => db.add('treasures', kept))
   return treasure
 }
 
@@ -57,7 +82,15 @@ export async function addText(text: string): Promise<Treasure> {
 
 /** Everything, the bin included, newest first. */
 export async function allTreasures(): Promise<Treasure[]> {
-  return (await (await db).getAll('treasures')).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  return use(async db => {
+    const tx = db.transaction(['treasures', 'removed'])
+    const removed = tx.objectStore('removed')
+    const [all, ids, dates] = await Promise.all([tx.objectStore('treasures').getAll(), removed.getAllKeys(), removed.getAll()])
+    const removedAt = new Map(ids.map((id, n) => [id, dates[n]]))
+    return all
+      .map((t): Treasure => ({ ...t, removedAt: removedAt.get(t.id) ?? null }))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  })
 }
 
 export async function treasures(): Promise<Treasure[]> {
@@ -68,41 +101,53 @@ export async function binned(): Promise<Treasure[]> {
   return (await allTreasures()).filter(t => t.removedAt !== null)
 }
 
-async function setRemoved(id: string, removedAt: string | null): Promise<void> {
-  const tx = (await db).transaction('treasures', 'readwrite')
-  const treasure = await tx.store.get(id)
-  if (treasure) await tx.store.put({ ...treasure, removedAt })
-  await tx.done
+export async function remove(id: string): Promise<void> {
+  await use(db => db.put('removed', new Date().toISOString(), id))
 }
 
-export const remove = (id: string): Promise<void> => setRemoved(id, new Date().toISOString())
-export const restore = (id: string): Promise<void> => setRemoved(id, null)
+export const restore = (id: string): Promise<void> => use(db => db.delete('removed', id))
 
-export async function emptyOldBin(now: Date): Promise<void> {
-  const old = (await binned()).filter(t => now.getTime() - Date.parse(t.removedAt!) >= BIN_DAYS * DAY)
-  const tx = (await db).transaction('treasures', 'readwrite')
-  await Promise.all([...old.map(t => tx.store.delete(t.id)), tx.done])
+export const emptyOldBin = (now: Date): Promise<void> =>
+  destroy(t => now.getTime() - Date.parse(t.removedAt!) >= BIN_DAYS * DAY)
+
+export const emptyBin = (): Promise<void> => destroy(() => true)
+
+async function destroy(which: (treasure: Treasure) => boolean): Promise<void> {
+  const ids = (await binned()).filter(which).map(t => t.id)
+  if (!ids.length) return
+  await use(async db => {
+    const tx = db.transaction(['treasures', 'removed'], 'readwrite')
+    await Promise.all([
+      ...ids.flatMap(id => [tx.objectStore('treasures').delete(id), tx.objectStore('removed').delete(id)]),
+      tx.done,
+    ])
+  })
 }
 
 /** Adds all or nothing, skipping those already here. Returns how many were new. */
 export async function addMissing(incoming: Treasure[]): Promise<number> {
-  const tx = (await db).transaction('treasures', 'readwrite')
-  let added = 0
-  for (const treasure of incoming) {
-    if (await tx.store.getKey(treasure.id)) continue
-    await tx.store.add(treasure)
-    added++
-  }
-  await tx.done
-  return added
+  return use(async db => {
+    const tx = db.transaction(['treasures', 'removed'], 'readwrite')
+    let added = 0
+    for (const { removedAt, ...kept } of incoming) {
+      if (await tx.objectStore('treasures').getKey(kept.id)) continue
+      await tx.objectStore('treasures').add(kept)
+      if (removedAt) await tx.objectStore('removed').put(removedAt, kept.id)
+      added++
+    }
+    await tx.done
+    return added
+  })
 }
 
 export async function getSettings(): Promise<Settings> {
-  return { ...DEFAULTS, ...(await (await db).get('settings', 'all')) }
+  return { ...DEFAULTS, ...(await use(db => db.get('settings', 'all'))) }
 }
 
 export async function saveSettings(change: Partial<Settings>): Promise<void> {
-  const tx = (await db).transaction('settings', 'readwrite')
-  await tx.store.put({ ...(await tx.store.get('all')), ...change }, 'all')
-  await tx.done
+  await use(async db => {
+    const tx = db.transaction('settings', 'readwrite')
+    await tx.store.put({ ...(await tx.store.get('all')), ...change }, 'all')
+    await tx.done
+  })
 }

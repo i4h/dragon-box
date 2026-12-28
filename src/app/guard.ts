@@ -13,7 +13,7 @@ const HOLD_MS = 1000
 const tries = new Tries()
 
 export const guard: Screen = (host, go) => {
-  let here = true
+  const leaving = new AbortController()
   let profile: VoiceProfile | null = null
   let strictness = 0
   const stage = el('button', { className: 'stage', testid: 'dragon', ariaLabel: 'Wake the dragon', onclick: () => void challenge() })
@@ -33,7 +33,7 @@ export const guard: Screen = (host, go) => {
     if (stage.disabled) return
     stage.disabled = true
     const opened = await answer()
-    if (!here) return
+    if (leaving.signal.aborted) return
     if (opened) go('treasures')
     stage.disabled = false
   }
@@ -42,10 +42,10 @@ export const guard: Screen = (host, go) => {
     const heard = await listen({
       onReady: () => { stage.dataset.recording = '' },
       onLevel: level => dragon.level(Math.min(1, level * 3)),
-    }, () => dragon.show('listen')).catch(() => ({ kind: 'interrupted' as const }))
+    }, () => dragon.show('listen'), leaving.signal).catch(() => ({ kind: 'interrupted' as const }))
     delete stage.dataset.recording
     dragon.level(0)
-    if (!here) return false
+    if (leaving.signal.aborted) return false
     if (heard.kind === 'denied' || heard.kind === 'interrupted') {
       await dragon.show('too-quiet', MIC_PROBLEMS[heard.kind])
       return false
@@ -62,12 +62,12 @@ export const guard: Screen = (host, go) => {
     }
     const advice = tries.miss()
     await dragon.show('no-match')
-    if (here && advice === 'ask-a-grown-up') await dragon.show('no-match', 'Ask a grown-up to help you.')
+    if (!leaving.signal.aborted && advice === 'ask-a-grown-up') await dragon.show('no-match', 'Ask a grown-up to help you.')
     return false
   }
 
   return () => {
-    here = false
+    leaving.abort()
     stopSpeaking()
   }
 }

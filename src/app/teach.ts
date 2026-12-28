@@ -5,8 +5,8 @@ import { MIC_PROBLEMS } from './problems'
 import { el } from './dom'
 import { button } from './icons'
 
-/** Records his secret words four times, asking again for any that do not fit. */
-export function teach(onDone: (setup: Float32Array[]) => void): HTMLElement {
+/** Records his secret words four times, asking again for any that do not fit. `leaving` ends it for good. */
+export function teach(onDone: (setup: Float32Array[]) => void, leaving?: AbortSignal): HTMLElement {
   const setup: Float32Array[] = []
   let busy = false
   const message = el('p', { className: 'message', testid: 'message', attrs: { role: 'status' } })
@@ -19,7 +19,9 @@ export function teach(onDone: (setup: Float32Array[]) => void): HTMLElement {
     busy = true
     mic.disabled = true
     message.textContent = 'Get ready…'
-    message.textContent = await attempt()
+    const answer = await attempt()
+    if (leaving?.aborted) return
+    message.textContent = answer
     draw()
     busy = false
     mic.disabled = setup.length === 4
@@ -30,7 +32,7 @@ export function teach(onDone: (setup: Float32Array[]) => void): HTMLElement {
     const result = await listen({
       onReady: () => { message.textContent = 'Speak now!' },
       onLevel: level => mic.style.setProperty('--level', String(Math.min(1, level * 3))),
-    }).catch(() => ({ kind: 'interrupted' as const }))
+    }, undefined, leaving).catch(() => ({ kind: 'interrupted' as const }))
     mic.style.setProperty('--level', '0')
     if (result.kind !== 'ok') return MIC_PROBLEMS[result.kind]
     if (medianPitch(result.samples) === null) return MIC_PROBLEMS.silent

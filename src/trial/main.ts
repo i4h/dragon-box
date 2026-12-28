@@ -204,6 +204,7 @@ function render() {
   const practised = practice.every(g => done(g) >= g.target)
   page.classList.toggle('listening', status === 'Speak now!')
   page.innerHTML = `
+    <a href="../">Dragon Box</a>
     <h1>🐲 Dragon voice test</h1>
     <p>The recordings stay on this phone.</p>
     <p class="status" data-testid="status" role="status">${status}</p>

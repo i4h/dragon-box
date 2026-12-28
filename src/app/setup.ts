@@ -33,7 +33,7 @@ export const setup: Screen = (host, go) => {
     const old = await trialSetup()
     step('Teach the dragon',
       p('Choose two or three secret words that sound very different. Say them the same way four times, in a quiet room.'),
-      teach(goodToKnow),
+      teach(recordings => goodToKnow(recordings)),
       old && el('div', {}, p('Or take the four recordings from the voice test:'),
         button('voice', 'Use the voice test recordings', 'reuse', () => void trialThreshold().then(t => goodToKnow(old, t)))))
   }
@@ -50,7 +50,7 @@ export const setup: Screen = (host, go) => {
 
   async function finish(recordings: Float32Array[], strictness?: number) {
     await saveSettings({ pin, setup: recordings, ...(strictness === undefined ? {} : { strictness }) })
-    void navigator.storage?.persist?.()
+    navigator.storage?.persist?.().catch(() => {})
     go('guard')
   }
 

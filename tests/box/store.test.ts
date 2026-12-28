@@ -62,3 +62,40 @@ test('settings keep what was not changed', async () => {
   await store.saveSettings({ readingLanguage: 'en-GB' })
   expect(await store.getSettings()).toMatchObject({ strictness: 60, readingLanguage: 'en-GB', pin: null })
 })
+
+test('throwing away writes no picture again, so it works on a full phone', async () => {
+  const { id } = await store.addPicture(picture())
+  const written: string[] = []
+  const put = IDBObjectStore.prototype.put
+  IDBObjectStore.prototype.put = function (...args) {
+    written.push(this.name)
+    return put.apply(this, args)
+  }
+  await store.remove(id)
+  IDBObjectStore.prototype.put = put
+  expect(written).not.toContain('treasures')
+  expect(await store.binned()).toHaveLength(1)
+})
+
+test('the bin can be emptied at once', async () => {
+  await store.remove((await store.addText('weg')).id)
+  await store.addText('kept')
+  await store.emptyBin()
+  expect(await store.binned()).toEqual([])
+  expect(await store.treasures()).toHaveLength(1)
+})
+
+test('a lost connection is opened again', async () => {
+  await store.addText('one')
+  const real = IDBDatabase.prototype.transaction
+  let failures = 1
+  IDBDatabase.prototype.transaction = function (...args) {
+    if (failures-- > 0) throw new DOMException('Connection to Indexed Database server lost', 'InvalidStateError')
+    return real.apply(this, args)
+  }
+  try {
+    expect(await store.treasures()).toHaveLength(1)
+  } finally {
+    IDBDatabase.prototype.transaction = real
+  }
+})

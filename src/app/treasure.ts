@@ -47,9 +47,14 @@ export const treasure: Screen = (host, go, id) => {
 /** One button that starts and stops reading aloud. */
 function reader(text: string, language: string): HTMLElement {
   const holder = el('div', { className: 'reader' })
-  const idle = () => holder.replaceChildren(button('play', 'Read it to me', 'play', () => {
-    holder.replaceChildren(button('stop', 'Stop', 'stop', stopSpeaking, { look: 'gold' }))
-    void speak(text, language).then(idle)
+  const message = el('p', { className: 'message', testid: 'message', attrs: { role: 'status' } })
+  const idle = () => holder.replaceChildren(message, button('play', 'Read it to me', 'play', () => {
+    message.textContent = ''
+    holder.replaceChildren(button('stop', 'Stop', 'stop', () => { stopSpeaking(); idle() }, { look: 'gold' }))
+    void speak(text, language).then(spoken => {
+      if (!spoken) message.textContent = 'This phone has no voice for that.'
+      idle()
+    })
   }, { look: 'gold' }))
   idle()
   return holder

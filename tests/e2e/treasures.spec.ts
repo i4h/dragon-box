@@ -80,6 +80,47 @@ test('the draft and the open box survive a reload', async ({ page }) => {
   await expect(tiles(page)).toHaveCount(1)
 })
 
+test('one wrong tap on back does not lose his words', async ({ page }) => {
+  await start(page)
+  await page.getByTestId('add').click()
+  await page.getByTestId('write').click()
+  await page.getByTestId('text').fill('Halb fertig')
+  await page.getByTestId('back').click()
+  await page.getByTestId('add').click()
+  await page.getByTestId('write').click()
+  await expect(page.getByTestId('text')).toHaveValue('Halb fertig')
+})
+
+test('the draft survives when the phone ends the whole app', async ({ page, context }) => {
+  await start(page)
+  await page.getByTestId('add').click()
+  await page.getByTestId('write').click()
+  await page.getByTestId('text').fill('Halb fertig')
+  await page.close()
+  const again = await context.newPage()
+  await again.goto('/dragon-box/')
+  await expect(again.getByTestId('text')).toHaveValue('Halb fertig')
+})
+
+test('stop works even if the phone never reports the end', async ({ page }) => {
+  await start(page)
+  await addText(page, 'Mein Geheimnis')
+  await tiles(page).click()
+  await page.evaluate(() => { (window as any).speechSynthesis.cancel = () => {} })
+  await page.getByTestId('play').click()
+  await page.getByTestId('stop').click()
+  await expect(page.getByTestId('play')).toBeVisible()
+})
+
+test('without a German voice it says so', async ({ page }) => {
+  await start(page)
+  await addText(page, 'Mein Geheimnis')
+  await tiles(page).click()
+  await page.evaluate(() => { (window as any).speechSynthesis.getVoices = () => [] })
+  await page.getByTestId('play').click()
+  await expect(page.getByTestId('message')).toHaveText('This phone has no voice for that.')
+})
+
 test('an empty text cannot be saved', async ({ page }) => {
   await start(page)
   await page.getByTestId('add').click()
@@ -203,4 +244,28 @@ test('text that looks like HTML is shown as text', async ({ page }) => {
   await expect(tiles(page)).toHaveText('<img src=x onerror="document.title=1">')
   await tiles(page).click()
   await expect(page.getByTestId('words').locator('img')).toHaveCount(0)
+})
+
+const breakStorage = (page: Page, name: string) => page.evaluate(name => {
+  IDBDatabase.prototype.transaction = () => { throw new DOMException('broken', name) }
+}, name)
+
+test('if the storage breaks he can start again', async ({ page }) => {
+  await start(page)
+  await addText(page, 'Alt')
+  await breakStorage(page, 'InvalidStateError')
+  await tiles(page).click()
+  await expect(page.getByText('Oops! Something went wrong.')).toBeVisible()
+  await page.getByTestId('start-again').click()
+  await expect(tiles(page)).toHaveText('Alt')
+})
+
+test('a full phone is named when throwing away fails', async ({ page }) => {
+  await start(page)
+  await addText(page, 'Alt')
+  await tiles(page).click()
+  await page.getByTestId('bin').click()
+  await breakStorage(page, 'QuotaExceededError')
+  await page.getByTestId('yes').click()
+  await expect(page.getByText('The phone is full. Ask a grown-up.')).toBeVisible()
 })

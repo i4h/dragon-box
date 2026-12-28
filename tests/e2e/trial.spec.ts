@@ -61,6 +61,12 @@ test('setup asks again for the odd one out', async ({ page }) => {
   await expect(page.getByTestId('setup-count')).toHaveText('3 / 4')
 })
 
+test('leads back to the app', async ({ page }) => {
+  await open(page)
+  await page.getByRole('link', { name: 'Dragon Box' }).click()
+  await expect(page).toHaveURL(/dragon-box\/$/)
+})
+
 test('undo removes the last recording', async ({ page }) => {
   const { press, setup } = await open(page)
   await setup()

@@ -119,6 +119,51 @@ test('sharing the backup: only a finished share counts', async ({ page }) => {
   await expect(page.getByTestId('backup-date')).toContainText('Last backup: today')
 })
 
+test('a phone that will not share such files downloads the backup instead', async ({ page }) => {
+  await withTreasure(page)
+  await page.evaluate(() => {
+    const n = navigator as any
+    n.canShare = () => true
+    n.share = async () => { throw new DOMException('Permission denied', 'NotAllowedError') }
+  })
+  const download = page.waitForEvent('download')
+  await page.getByTestId('backup').click()
+  await download
+  await expect(page.getByTestId('backup-date')).toContainText('Last backup: today')
+})
+
+test('leaving during the last recording keeps the old voice', async ({ page }) => {
+  const next = await withTreasure(page)
+  await page.getByTestId('new-voice').click()
+  for (let n = 0; n < 3; n++) {
+    next.push(grownup(n))
+    await page.getByTestId('teach').click()
+    await expect(page.getByTestId('teach-count')).toHaveText(`${n + 1} / 4`)
+  }
+  await page.evaluate(() => { (window as any).__slow = 1500 })
+  next.push(grownup(3))
+  await page.getByTestId('teach').click()
+  await page.getByTestId('back').click()
+  await expect(page.getByTestId('open-vault')).toBeVisible()
+  await page.waitForTimeout(2500)
+  await page.evaluate(() => { (window as any).__slow = 0 })
+  await page.getByTestId('back').click()
+  await openBox(page, next)
+})
+
+test('the bin can be emptied', async ({ page }) => {
+  await withTreasure(page)
+  await page.getByTestId('open-vault').click()
+  await page.getByTestId('tile').click()
+  await page.getByTestId('bin').click()
+  await page.getByTestId('yes').click()
+  await page.getByTestId('close-vault').click()
+  await enter(page)
+  page.on('dialog', d => d.accept())
+  await page.getByTestId('empty-bin').click()
+  await expect(page.getByTestId('binned')).toHaveCount(0)
+})
+
 for (const [days, shown] of [[29, false], [31, true]] as const) {
   test(`${days} days after a backup the reminder is ${shown ? 'shown' : 'not shown'}`, async ({ page }) => {
     await withTreasure(page)
@@ -128,7 +173,7 @@ for (const [days, shown] of [[29, false], [31, true]] as const) {
     await download
     await expect(page.getByTestId('reminder')).toHaveCount(0)
     await setClock(page, days)
-    await page.evaluate(() => sessionStorage.clear())
+    await page.evaluate(() => localStorage.clear())
     await page.reload()
     await enter(page)
     await expect(page.getByTestId('backup-date')).toContainText('Last backup')

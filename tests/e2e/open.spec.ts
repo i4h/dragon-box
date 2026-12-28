@@ -117,3 +117,48 @@ test('a phone without a voice still shows the lines', async ({ page }) => {
   await page.evaluate(() => { (window as any).speechSynthesis.getVoices = () => []; (window as any).speechSynthesis.speak = () => {} })
   await openBox(page, next)
 })
+
+test('leaving while the dragon talks opens no microphone', async ({ page }) => {
+  await setUp(page)
+  await page.evaluate(() => {
+    ;(window as any).__log.length = 0
+    ;(window as any).speechSynthesis.speak = (u: any) => setTimeout(() => u.onend(), 2000)
+  })
+  await page.getByTestId('dragon').click()
+  await holdShield(page)
+  await page.waitForTimeout(2000)
+  expect(await log(page)).not.toContain('microphone')
+})
+
+test('a full phone does not stop the app from starting', async ({ page }) => {
+  await setUp(page)
+  await page.addInitScript(() => {
+    const real = IDBDatabase.prototype.transaction
+    IDBDatabase.prototype.transaction = function (stores, mode, ...rest) {
+      if (mode === 'readwrite') throw new DOMException('full', 'QuotaExceededError')
+      return real.call(this, stores, mode, ...rest)
+    }
+  })
+  await page.reload()
+  await expect(page.getByTestId('dragon')).toBeVisible()
+})
+
+test('going away while the dragon says welcome does not leave the box open', async ({ page }) => {
+  const next = await setUp(page)
+  await page.evaluate(() => { (window as any).speechSynthesis.speak = (u: any) => setTimeout(() => u.onend(), 1000) })
+  next.push(him())
+  await page.getByTestId('dragon').click()
+  await page.locator('[data-mood=match]').waitFor()
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { value: true, configurable: true })
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await expect(page.getByTestId('add')).toBeVisible()
+  await page.evaluate(() => {
+    const real = Date.now.bind(Date)
+    Date.now = () => real() + 3 * 3_600_000
+    Object.defineProperty(document, 'hidden', { value: false, configurable: true })
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await expect(page.getByTestId('dragon')).toBeVisible()
+})

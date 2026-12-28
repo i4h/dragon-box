@@ -24,14 +24,17 @@ export interface Listener {
 /**
  * Records until he stops speaking. Call it straight from a tap, or iOS keeps the
  * sound off. The microphone opens only once `before` is done, so that it never
- * hears the dragon.
+ * hears the dragon. `signal` ends it early, as "interrupted".
  */
-export async function record(listener: Listener, before?: () => Promise<void>): Promise<Recording> {
+export async function record(listener: Listener, before?: () => Promise<void>, signal?: AbortSignal): Promise<Recording> {
   const context = new AudioContext()
   let stream: MediaStream | undefined
   try {
     const resumed = context.resume()
+    // Refused if the recording ends before the sound has started.
+    resumed.catch(() => {})
     await before?.()
+    if (signal?.aborted) return { kind: 'interrupted' }
     try {
       stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
@@ -41,18 +44,19 @@ export async function record(listener: Listener, before?: () => Promise<void>): 
     }
     const module = URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' }))
     const started = await Promise.race([
-      Promise.all([resumed, context.audioWorklet.addModule(module)]).then(() => true),
+      // Once more, because the dragon's voice may have paused it.
+      Promise.all([resumed, context.resume(), context.audioWorklet.addModule(module)]).then(() => true),
       new Promise<false>(resolve => setTimeout(resolve, START_MS, false)),
     ])
     URL.revokeObjectURL(module)
-    return started ? await listen(context, stream, listener) : { kind: 'interrupted' }
+    return started && !signal?.aborted ? await listen(context, stream, listener, signal) : { kind: 'interrupted' }
   } finally {
     stream?.getTracks().forEach(track => track.stop())
-    void context.close()
+    context.close().catch(() => {})
   }
 }
 
-function listen(context: AudioContext, stream: MediaStream, listener: Listener): Promise<Recording> {
+function listen(context: AudioContext, stream: MediaStream, listener: Listener, signal?: AbortSignal): Promise<Recording> {
   return new Promise(resolve => {
     const chunks: Float32Array[] = []
     const endpoint = new Endpoint(context.sampleRate)
@@ -68,6 +72,7 @@ function listen(context: AudioContext, stream: MediaStream, listener: Listener):
       track.onended = null
       track.onmute = null
       document.removeEventListener('visibilitychange', onHide)
+      signal?.removeEventListener('abort', interrupt)
       source.disconnect()
       resolve(result)
     }
@@ -76,6 +81,7 @@ function listen(context: AudioContext, stream: MediaStream, listener: Listener):
     const stuck = setTimeout(interrupt, STUCK_MS)
 
     document.addEventListener('visibilitychange', onHide)
+    signal?.addEventListener('abort', interrupt)
     track.onended = interrupt
     // A call can take the microphone while the page stays in view.
     track.onmute = interrupt

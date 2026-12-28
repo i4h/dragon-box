@@ -1,7 +1,10 @@
 const KEY = 'dragon-box-draft'
 
-/** A half-written text, kept in case the phone drops the page while he dictates in another app. */
-export const readDraft = (): string => sessionStorage.getItem(KEY) ?? ''
-export const saveDraft = (text: string): void => sessionStorage.setItem(KEY, text)
-export const dropDraft = (): void => sessionStorage.removeItem(KEY)
-export const hasDraft = (): boolean => sessionStorage.getItem(KEY) !== null
+/** A half-written text, kept even if the phone ends the app while he dictates in another one. */
+export const readDraft = (): string => localStorage.getItem(KEY) ?? ''
+export const hasDraft = (): boolean => localStorage.getItem(KEY) !== null
+export const dropDraft = (): void => localStorage.removeItem(KEY)
+export function saveDraft(text: string): void {
+  if (text.trim()) localStorage.setItem(KEY, text)
+  else dropDraft()
+}

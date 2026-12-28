@@ -53,6 +53,29 @@ test('once shut by the clock it stays shut', () => {
   expect(lock.isOpen()).toBe(false)
 })
 
+test('if the phone kills the app without warning, it is not left open for good', () => {
+  const lock = newLock()
+  lock.open()
+  time += 600_000
+  lock.touch()
+  time += 60_000
+  expect(newLock().isOpen()).toBe(true)
+  time += 121_000
+  expect(newLock().isOpen()).toBe(false)
+})
+
+test('touching does not open a closed or left box', () => {
+  const lock = newLock()
+  lock.touch()
+  expect(lock.isOpen()).toBe(false)
+  lock.open()
+  lock.left()
+  time += 100_000
+  lock.touch()
+  time += 30_000
+  expect(lock.isOpen()).toBe(false)
+})
+
 test('leaving while closed does not open it', () => {
   const lock = newLock()
   lock.left()

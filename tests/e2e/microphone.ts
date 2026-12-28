@@ -24,7 +24,7 @@ export async function fakeMicrophone(page: Page): Promise<Fake[]> {
       w.__log.push('microphone')
       listener.onReady()
       const fake = await w.__next()
-      await new Promise(r => setTimeout(r, 30))
+      await new Promise(r => setTimeout(r, w.__slow || 30))
       return fake.kind === 'ok' ? { kind: 'ok', samples: Float32Array.from(fake.samples) } : fake
     }
   })

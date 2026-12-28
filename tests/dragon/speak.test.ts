@@ -29,7 +29,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
   vi.useRealTimers()
 })
-async function settled(promise: Promise<void>): Promise<boolean> {
+async function settled(promise: Promise<unknown>): Promise<boolean> {
   let done = false
   void promise.then(() => { done = true })
   await vi.advanceTimersByTimeAsync(0)
@@ -64,11 +64,26 @@ test('stopping ends it', async () => {
   expect(await settled(promise)).toBe(true)
 })
 
-test('a phone without voices does not hold things up', async () => {
-  voices = []
+test('giving up also silences it, so that the microphone does not hear it', async () => {
+  void speak('Halt!', 'en-GB', 4000)
+  synth.cancel.mockClear()
+  await vi.advanceTimersByTimeAsync(4100)
+  expect(synth.cancel).toHaveBeenCalled()
+})
+
+test('says whether it could speak', async () => {
   const promise = speak('Halt!', 'en-GB')
-  await vi.advanceTimersByTimeAsync(400)
-  expect(await settled(promise)).toBe(true)
+  spoken[0].onend!()
+  expect(await promise).toBe(true)
+})
+
+test.each([['no voices', []], ['only a voice that needs the internet', [online]]])('%s: stays silent and holds nothing up', async (_, list) => {
+  voices = list
+  expect(await speak('Halt!', 'en-GB')).toBe(false)
+  expect(spoken).toHaveLength(0)
+})
+
+test('a phone that cannot speak at all', async () => {
   vi.stubGlobal('speechSynthesis', undefined)
-  expect(await settled(speak('Halt!', 'en-GB'))).toBe(true)
+  expect(await speak('Halt!', 'en-GB')).toBe(false)
 })

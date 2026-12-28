@@ -1,11 +1,12 @@
 import { shrink, snapshot } from '../box/picture'
 import { addPicture, addText } from '../box/store'
 import { el } from './dom'
-import { dropDraft, hasDraft, readDraft, saveDraft } from './draft'
+import { dropDraft, readDraft, saveDraft } from './draft'
 import { button } from './icons'
 import type { Screen } from './screen'
 
-export const add: Screen = (host, go) => {
+/** With `id` "draft" it goes straight on with the half-written text. */
+export const add: Screen = (host, go, id) => {
   let here = true
   let stream: MediaStream | null = null
   let url = ''
@@ -112,7 +113,7 @@ export const add: Screen = (host, go) => {
       keep.disabled = !field.value.trim()
     }
     field.oninput = field.onchange = check
-    page(() => { dropDraft(); go('treasures') }, field, message, keep)
+    page(() => go('treasures'), field, message, keep)
     check()
     field.focus()
   }
@@ -120,7 +121,7 @@ export const add: Screen = (host, go) => {
   // The phone may take the camera away while he is in another app.
   const onVisible = () => { if (!document.hidden) onReturn?.() }
   document.addEventListener('visibilitychange', onVisible)
-  if (hasDraft()) write()
+  if (id === 'draft') write()
   else choose()
 
   return () => {
