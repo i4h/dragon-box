@@ -11,14 +11,24 @@ export interface SavedClip {
   samples: Float32Array
 }
 
+/** A try the dragon could not hear. It is not scored, only counted. */
+export interface Miss {
+  id: string
+  at: string
+  group: string
+  reason: 'silent' | 'too-quiet'
+}
+
 interface TrialDB extends DBSchema {
   clips: { key: string; value: SavedClip; indexes: { at: string } }
+  misses: { key: string; value: Miss }
   settings: { key: string; value: number }
 }
 
 const db = openDB<TrialDB>('voice-trial', 1, {
   upgrade(db) {
     db.createObjectStore('clips', { keyPath: 'id' }).createIndex('at', 'at')
+    db.createObjectStore('misses', { keyPath: 'id' })
     db.createObjectStore('settings')
   },
 })
@@ -36,8 +46,17 @@ export async function removeClip(id: string): Promise<void> {
   await (await db).delete('clips', id)
 }
 
+export async function addMiss(miss: Miss): Promise<void> {
+  await (await db).put('misses', miss)
+}
+
+export async function allMisses(): Promise<Miss[]> {
+  return (await db).getAll('misses')
+}
+
 export async function clearAll(): Promise<void> {
   await (await db).clear('clips')
+  await (await db).clear('misses')
   await (await db).clear('settings')
 }
 

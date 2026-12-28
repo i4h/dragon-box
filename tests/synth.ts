@@ -35,6 +35,24 @@ export function say(syllables: Syllable[], opts: SayOptions): Float32Array {
   return out.map(v => (v + 0.001 * random()) * gain)
 }
 
+/** Room noise whose loudness wanders, as real noise does. `rumble` keeps only the low end, like a fan. */
+export function noise(length: number, loudness: number, rumble = false): Float32Array {
+  let seed = 7
+  let low = 0
+  const raw = Float32Array.from({ length }, (_, i) => {
+    seed = (seed * 1664525 + 1013904223) >>> 0
+    const white = seed / 2 ** 31 - 1
+    low += 0.03 * (white - low)
+    return (rumble ? low : white) * (1 + 0.4 * Math.sin(i / 3000))
+  })
+  const level = Math.sqrt(raw.reduce((sum, v) => sum + v * v, 0) / length)
+  return raw.map(v => (v * loudness) / level)
+}
+
+export function mix(a: Float32Array, b: Float32Array): Float32Array {
+  return a.map((v, i) => v + (b[i] ?? 0))
+}
+
 function resonate(x: Float32Array<ArrayBuffer>, frequency: number): Float32Array<ArrayBuffer> {
   const r = Math.exp((-Math.PI * 100) / RATE)
   const a = 2 * r * Math.cos((2 * Math.PI * frequency) / RATE)

@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
 import { Endpoint } from '../src/voice/endpoint'
+import { mix, noise, say } from './synth'
 
 const RATE = 48000
 /** Feeds [seconds, loudness] parts in 20 ms chunks; returns how and when it ended. */
@@ -48,4 +49,40 @@ test('hears him over steady background noise', () => {
   const end = run([0.5, 0.02], [1, 0.3], [2, 0.02])
   expect(end.state).toBe('done')
   expect(Math.abs(end.time - 2.5)).toBeLessThanOrEqual(0.1)
+})
+
+/** Feeds 16 kHz sound in chunks as a phone would. */
+function hear(sound: Float32Array) {
+  const endpoint = new Endpoint(16000)
+  for (let i = 0; i < sound.length; i += 128) {
+    const state = endpoint.push(sound.subarray(i, i + 128))
+    if (state !== 'listening') return { state, time: i / 16000 }
+  }
+  return { state: 'listening', time: sound.length / 16000 }
+}
+const phrase = say(['a', 'i', 'u', 'o'], { pitch: 300 })
+/** The phrase from 0.8 s to 1.8 s, in 7 s of silence. */
+const inSilence = (gain: number) => {
+  const sound = new Float32Array(16000 * 7)
+  sound.set(phrase.map(v => v * gain), 16000 * 0.6)
+  return sound
+}
+
+test.each([[0.015, false], [0.01, true]])('stops in time over wandering noise of %f', (loudness, rumble) => {
+  const end = hear(mix(inSilence(1), noise(16000 * 7, loudness, rumble)))
+  expect(end.state).toBe('done')
+  expect(Math.abs(end.time - 2.8)).toBeLessThanOrEqual(0.15)
+})
+
+test('a microphone fading in does not spoil the estimate of the room', () => {
+  const sound = mix(inSilence(1), noise(16000 * 7, 0.015))
+  for (let i = 0; i < 800; i++) sound[i] *= 1e-4 * (i / 800)
+  const end = hear(sound)
+  expect(end.state).toBe('done')
+  expect(Math.abs(end.time - 2.8)).toBeLessThanOrEqual(0.15)
+})
+
+test('hears him on a quiet phone', () => {
+  const level = Math.sqrt(phrase.reduce((sum, v) => sum + v * v, 0) / phrase.length)
+  expect(hear(inSilence(0.006 / level)).state).toBe('done')
 })

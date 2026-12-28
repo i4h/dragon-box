@@ -28,7 +28,7 @@ async function open(page: Page) {
   const press = async (button: string, sound: Fake) => {
     next.push(sound)
     await page.getByTestId(button).click()
-    await expect(page.getByTestId('status')).not.toHaveText(/Speak now|One moment/)
+    await expect(page.getByTestId('status')).not.toHaveText(/Get ready|Speak now|One moment/)
   }
   const setup = async () => {
     for (let n = 0; n < 4; n++) await press('setup', him(n))
@@ -46,9 +46,9 @@ test('full run passes, and sends nothing', async ({ page }) => {
   const { press, setup } = await open(page)
   await setup()
   for (let n = 0; n < 6; n++) await press('practice-him-right', him(n))
-  for (let n = 0; n < 4; n++) await press('practice-him-wrong', himWrong())
+  for (let n = 0; n < 5; n++) await press('practice-him-wrong', himWrong())
   for (let n = 0; n < 10; n++) await press('practice-grownup-right', grownup(n))
-  for (let n = 0; n < 4; n++) await press('practice-grownup-wrong', grownupWrong())
+  for (let n = 0; n < 5; n++) await press('practice-grownup-wrong', grownupWrong())
   await page.getByTestId('set-threshold').click()
   await expect(page.getByTestId('verdict')).toHaveText('More tries needed')
   for (let n = 0; n < 20; n++) await press('check-him-right', him(n))
@@ -85,6 +85,17 @@ test('undo removes the last recording', async ({ page }) => {
   await page.getByTestId('undo').click()
   await expect(count(page, 'practice-him-right')).toHaveText('0 / 6')
   await expect(page.getByTestId('setup-count')).toHaveText('4 / 4')
+})
+
+test('tries it could not hear are counted and shown', async ({ page }) => {
+  const { press, setup } = await open(page)
+  await setup()
+  await press('practice-him-right', { kind: 'silent' })
+  await press('practice-him-right', heard(say(words, { pitch: 300, whisper: true })))
+  await press('practice-him-right', { kind: 'denied' })
+  await expect(page.getByTestId('practice-him-right-missed')).toHaveText('not heard: 2')
+  await page.reload()
+  await expect(page.getByTestId('practice-him-right-missed')).toHaveText('not heard: 2')
 })
 
 const failures: [string, Fake, string][] = [
@@ -147,6 +158,48 @@ test.describe('real microphone code', () => {
       })
       await expect(page.getByTestId('status')).toHaveText('Oops, that stopped. Try again!')
       await expect(page.getByTestId('setup-count')).toHaveText('0 / 4')
+    })
+  })
+
+  const start = async (page: Page) => {
+    await page.goto(`http://localhost:4179${URL}`)
+    await page.getByTestId('setup').click()
+  }
+  const status = (page: Page) => page.getByTestId('status')
+
+  test('says "Speak now!" only once it is listening', async ({}, info) => {
+    await withSound(info.outputPath('mic.wav'), phraseThenQuiet, async page => {
+      await page.addInitScript(() => {
+        const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
+        navigator.mediaDevices.getUserMedia = async c => { await new Promise(r => setTimeout(r, 1500)); return real(c) }
+      })
+      await start(page)
+      await expect(status(page)).toHaveText('Get ready…')
+      await page.waitForTimeout(800)
+      await expect(status(page)).toHaveText('Get ready…')
+      await expect(status(page)).toHaveText('Speak now!')
+    })
+  })
+
+  test('drops the recording when a call mutes the microphone', async ({}, info) => {
+    await withSound(info.outputPath('mic.wav'), phraseThenQuiet, async page => {
+      await page.addInitScript(() => {
+        const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
+        navigator.mediaDevices.getUserMedia = async c => ((window as any).__stream = await real(c))
+      })
+      await start(page)
+      await expect(status(page)).toHaveText('Speak now!')
+      await page.evaluate(() => (window as any).__stream.getAudioTracks()[0].dispatchEvent(new Event('mute')))
+      await expect(status(page)).toHaveText('Oops, that stopped. Try again!', { timeout: 1000 })
+    })
+  })
+
+  test('gives up when the sound system never starts', async ({}, info) => {
+    await withSound(info.outputPath('mic.wav'), phraseThenQuiet, async page => {
+      await page.addInitScript(() => { AudioContext.prototype.resume = () => new Promise(() => {}) })
+      await start(page)
+      await expect(status(page)).toHaveText('Oops, that stopped. Try again!', { timeout: 8000 })
+      await expect(page.getByTestId('setup')).toBeEnabled()
     })
   })
 })

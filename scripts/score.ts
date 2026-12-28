@@ -22,6 +22,8 @@ const attempts = file.clips
 const groups = Map.groupBy(attempts, a => `${a.stage} ${a.who} ${a.rightWords ? 'right words' : 'wrong words'}`)
 for (const [name, group] of groups) console.log(`${name}: ${group.map(a => a.score).join(' ')}`)
 
+for (const [group, missed] of Map.groupBy(file.misses, m => m.group)) console.log(`${group}: not heard ${missed.length} times`)
+
 const fresh = chooseThreshold(attempts.filter(a => a.stage === 'practice'))
 const check = attempts.filter(a => a.stage === 'check')
 console.log(`\nThreshold set on the phone: ${file.threshold ?? 'none'}`)

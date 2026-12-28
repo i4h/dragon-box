@@ -4,16 +4,16 @@ import { type Recording, record } from '../voice/record'
 import { attemptOf, profileOf } from './evaluate'
 import { toExport } from './exportFile'
 import { type Attempt, MARKS, type Who, chooseThreshold, verdict } from './report'
-import { type SavedClip, addClip, allClips, clearAll, getThreshold, removeClip, setThreshold } from './store'
+import { type Miss, type SavedClip, addClip, addMiss, allClips, allMisses, clearAll, getThreshold, removeClip, setThreshold } from './store'
 import './style.css'
 
 interface Group { id: string; stage: 'practice' | 'check'; who: Who; rightWords: boolean; target: number; label: string }
 
 const GROUPS: Group[] = [
   { id: 'practice-him-right', stage: 'practice', who: 'him', rightWords: true, target: 6, label: '🧒 Him, secret words' },
-  { id: 'practice-him-wrong', stage: 'practice', who: 'him', rightWords: false, target: 4, label: '🧒 Him, wrong words' },
+  { id: 'practice-him-wrong', stage: 'practice', who: 'him', rightWords: false, target: 5, label: '🧒 Him, wrong words' },
   { id: 'practice-grownup-right', stage: 'practice', who: 'grownup', rightWords: true, target: 10, label: '🧑 Grown-up, secret words' },
-  { id: 'practice-grownup-wrong', stage: 'practice', who: 'grownup', rightWords: false, target: 4, label: '🧑 Grown-up, wrong words' },
+  { id: 'practice-grownup-wrong', stage: 'practice', who: 'grownup', rightWords: false, target: 5, label: '🧑 Grown-up, wrong words' },
   { id: 'check-him-right', stage: 'check', who: 'him', rightWords: true, target: 20, label: '🧒 Him, secret words' },
   { id: 'check-him-wrong', stage: 'check', who: 'him', rightWords: false, target: 5, label: '🧒 Him, wrong words' },
   { id: 'check-grownup-right', stage: 'check', who: 'grownup', rightWords: true, target: 10, label: '🧑 Grown-up, secret words' },
@@ -32,6 +32,7 @@ const listen: typeof record =
 
 const page = document.querySelector<HTMLElement>('#page')!
 let clips: SavedClip[] = []
+let misses: Miss[] = []
 let threshold: number | null = null
 let profile: VoiceProfile | null = null
 let attempts: Attempt[] = []
@@ -40,6 +41,7 @@ let busy = false
 
 async function load() {
   clips = await allClips()
+  misses = await allMisses()
   threshold = await getThreshold()
   score()
 }
@@ -54,22 +56,36 @@ function score() {
   }
 }
 
-async function takeRecording(): Promise<Float32Array | null> {
+async function missed(group: string, reason: Miss['reason']) {
+  const miss: Miss = { id: crypto.randomUUID(), at: new Date().toISOString(), group, reason }
+  await addMiss(miss)
+  misses.push(miss)
+}
+
+async function takeRecording(group: string): Promise<Float32Array | null> {
   let result: Recording
   try {
-    result = await listen(level => page.style.setProperty('--level', String(Math.min(1, level * 3))))
+    result = await listen({
+      onReady() {
+        status = 'Speak now!'
+        render()
+      },
+      onLevel: level => page.style.setProperty('--level', String(Math.min(1, level * 3))),
+    })
   } catch {
     result = { kind: 'interrupted' }
   }
   page.style.setProperty('--level', '0')
   if (result.kind !== 'ok') {
     status = PROBLEMS[result.kind]
+    if (result.kind === 'silent') await missed(group, 'silent')
     return null
   }
   status = 'One moment…'
   render()
   await new Promise(resolve => setTimeout(resolve))
   if (medianPitch(result.samples) === null) {
+    await missed(group, 'too-quiet')
     status = PROBLEMS.silent
     return null
   }
@@ -80,7 +96,7 @@ const newClip = (fields: Omit<SavedClip, 'id' | 'at'>): SavedClip =>
   ({ id: crypto.randomUUID(), at: new Date().toISOString(), ...fields })
 
 async function recordSetup() {
-  const samples = await takeRecording()
+  const samples = await takeRecording('setup')
   if (!samples) return
   const clip = newClip({ role: 'setup', who: 'him', rightWords: true, stage: 'practice', samples })
   await addClip(clip)
@@ -99,7 +115,7 @@ async function recordSetup() {
 }
 
 async function recordAttempt(group: Group) {
-  const samples = await takeRecording()
+  const samples = await takeRecording(group.id)
   if (!samples || !profile) return
   const clip = newClip({ role: 'attempt', who: group.who, rightWords: group.rightWords, stage: group.stage, samples })
   const attempt = attemptOf(profile, clip)
@@ -130,7 +146,7 @@ async function setDragon() {
 
 function exportClips() {
   const link = document.createElement('a')
-  link.href = URL.createObjectURL(new Blob([toExport(clips, threshold)], { type: 'application/json' }))
+  link.href = URL.createObjectURL(new Blob([toExport(clips, threshold, misses)], { type: 'application/json' }))
   link.download = 'dragon-voices.json'
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
@@ -148,7 +164,7 @@ async function run(action: string) {
   busy = true
   const group = GROUPS.find(g => g.id === action)
   if (group || action === 'setup') {
-    status = 'Speak now!'
+    status = 'Get ready…'
     render()
   }
   try {
@@ -177,8 +193,10 @@ function button(action: string, label: string, enabled = true): string {
 
 function groupRow(group: Group, open: boolean): string {
   const n = done(group)
+  const unheard = misses.filter(m => m.group === group.id).length
   return `<div class="row">${button(group.id, group.label, open && n < group.target)}
-    <span data-testid="${group.id}-count">${n} / ${group.target}</span></div>`
+    <span data-testid="${group.id}-count">${n} / ${group.target}</span></div>
+    ${unheard ? `<p class="missed" data-testid="${group.id}-missed">not heard: ${unheard}</p>` : ''}`
 }
 
 function render() {
@@ -233,7 +251,8 @@ function result(limit: number): string {
     <ul>
       ${line('He gets in within two tries', rates.himTwoTries, MARKS.himTwoTries)}
       ${line('Grown-up kept out', rates.grownupRefused, MARKS.grownupRefused)}
-      ${line('Wrong words kept out', rates.wrongRefused, MARKS.wrongRefused)}
+      ${line('His wrong words kept out', rates.himWrongRefused, MARKS.himWrongRefused)}
+      ${line("Grown-up's wrong words kept out", rates.grownupWrongRefused, MARKS.grownupWrongRefused)}
       ${child.length ? `<li>Other child kept out: ${percent(childRefused)} (just for information)</li>` : ''}
     </ul>
   </section>`

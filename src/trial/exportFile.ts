@@ -1,13 +1,14 @@
-import type { SavedClip } from './store'
+import type { Miss, SavedClip } from './store'
 
 export interface TrialExport {
   version: 1
   threshold: number | null
   clips: SavedClip[]
+  misses: Miss[]
 }
 
-export function toExport(clips: SavedClip[], threshold: number | null): string {
-  return JSON.stringify({ version: 1, threshold, clips: clips.map(c => ({ ...c, samples: encode(c.samples) })) })
+export function toExport(clips: SavedClip[], threshold: number | null, misses: Miss[]): string {
+  return JSON.stringify({ version: 1, threshold, misses, clips: clips.map(c => ({ ...c, samples: encode(c.samples) })) })
 }
 
 export function fromExport(json: string): TrialExport {

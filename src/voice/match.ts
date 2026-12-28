@@ -1,4 +1,4 @@
-import { RATE, median, medianPitch, mfcc, trimSilence } from './features'
+import { type Sound, median, medianPitch, mfcc, soundOf, speechSeconds } from './features'
 
 /** How much looser than the setup recordings his words may be. */
 export const WORD_TOLERANCE = 1.5
@@ -6,11 +6,11 @@ export const WORD_TOLERANCE = 1.5
 export const PITCH_TOLERANCE = 0.35
 
 const SETUP_COUNT = 4
-const SHORTEST_PHRASE = 0.4 * RATE
+const SHORTEST_PHRASE = 0.4
 const ODD_ONE_OUT = 1.6
 
 export interface VoiceProfile {
-  templates: Float32Array[][]
+  templates: Sound[]
   wordSpread: number
   pitch: number
 }
@@ -24,14 +24,13 @@ export type MatchResult = { kind: 'too-quiet' } | { kind: 'scored'; score: numbe
 
 export function enroll(recordings: Float32Array[]): EnrollResult {
   if (recordings.length !== SETUP_COUNT) throw new Error('setup needs four recordings')
-  const templates: Float32Array[][] = []
+  const templates: Sound[] = []
   const pitches: number[] = []
   for (const [redo, recording] of recordings.entries()) {
-    const speech = trimSilence(recording)
-    const pitch = medianPitch(speech)
+    const pitch = medianPitch(recording)
     if (pitch === null) return { ok: false, redo, reason: 'too-quiet' }
-    if (speech.length < SHORTEST_PHRASE) return { ok: false, redo, reason: 'too-short' }
-    templates.push(mfcc(speech))
+    if (speechSeconds(recording) < SHORTEST_PHRASE) return { ok: false, redo, reason: 'too-short' }
+    templates.push(soundOf(recording))
     pitches.push(pitch)
   }
 
@@ -50,18 +49,20 @@ export function enroll(recordings: Float32Array[]): EnrollResult {
 }
 
 export function match(profile: VoiceProfile, recording: Float32Array): MatchResult {
-  const speech = trimSilence(recording)
-  const pitch = medianPitch(speech)
+  const pitch = medianPitch(recording)
   if (pitch === null) return { kind: 'too-quiet' }
-  const frames = mfcc(speech)
-  const [nearest, second] = profile.templates.map(t => wordDistance(t, frames)).sort((a, b) => a - b)
+  const sound = soundOf(recording)
+  const [nearest, second] = profile.templates.map(t => wordDistance(t, sound)).sort((a, b) => a - b)
   const words = (nearest + second) / 2 / (WORD_TOLERANCE * profile.wordSpread)
   const voice = Math.abs(Math.log2(pitch / profile.pitch)) / PITCH_TOLERANCE
   return { kind: 'scored', score: Math.round(100 / (1 + Math.max(words, voice))), words, voice }
 }
 
 /** Dynamic time warping: the average difference once one recording is stretched to fit the other. */
-function wordDistance(a: Float32Array[], b: Float32Array[]): number {
+function wordDistance(x: Sound, y: Sound): number {
+  const room = x.room.map((v, i) => Math.max(v, y.room[i]))
+  const a = mfcc(x, room)
+  const b = mfcc(y, room)
   const slope = b.length / a.length
   const band = Math.max(slope, 1, 0.25 * b.length)
   let costs = new Float64Array(b.length + 1).fill(Infinity)

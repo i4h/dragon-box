@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { RATE, medianPitch, mfcc, resample, trimSilence } from '../src/voice/features'
+import { RATE, medianPitch, mfcc, resample, soundOf, speechSeconds } from '../src/voice/features'
 import { say } from './synth'
 
 test.each([110, 220, 320])('finds pitch %i', p =>
@@ -8,17 +8,20 @@ test.each([110, 220, 320])('finds pitch %i', p =>
 test('whisper has no pitch', () =>
   expect(medianPitch(say(['a', 'o'], { pitch: 300, whisper: true }))).toBeNull())
 
-test('silence trims to nothing', () =>
-  expect(trimSilence(new Float32Array(RATE))).toHaveLength(0))
+test('silence has no speech', () =>
+  expect(speechSeconds(new Float32Array(RATE))).toBe(0))
 
-test('trim keeps speech, drops the ends', () => {
-  const seconds = trimSilence(say(['a', 'i'], { pitch: 300 })).length / RATE
+test('speech is measured without the ends and the gaps', () => {
+  const seconds = speechSeconds(say(['a', 'i'], { pitch: 300, gapMs: 400 }))
   expect(seconds).toBeGreaterThan(0.45)
-  expect(seconds).toBeLessThan(0.65)
+  expect(seconds).toBeLessThan(0.6)
 })
 
-test('trim keeps gaps inside the speech', () =>
-  expect(trimSilence(say(['a', 'i'], { pitch: 300, gapMs: 400 })).length / RATE).toBeGreaterThan(0.85))
+test('a short knock is not speech', () => {
+  const knock = new Float32Array(RATE)
+  knock.fill(0.4, 3200, 3200 + 480)
+  expect(speechSeconds(knock)).toBe(0)
+})
 
 test('resample keeps duration', () =>
   expect(resample(new Float32Array(48000), 48000)).toHaveLength(16000))
@@ -31,8 +34,8 @@ test('resample removes what 16 kHz cannot hold', () => {
 })
 
 test('mfcc ignores loudness', () => {
-  const a = mfcc(say(['a'], { pitch: 300 }))
-  const b = mfcc(say(['a'], { pitch: 300, gain: 0.2 }))
+  const a = mfcc(soundOf(say(['a'], { pitch: 300 })))
+  const b = mfcc(soundOf(say(['a'], { pitch: 300, gain: 0.2 })))
   expect(a.length).toBeGreaterThan(20)
   a.forEach((frame, i) => frame.forEach((v, k) => expect(Math.abs(v - b[i][k])).toBeLessThan(0.5)))
 })

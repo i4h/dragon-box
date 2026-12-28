@@ -29,6 +29,7 @@ button:disabled { background: #e4e0ea; color: #6a6078; }
 button:focus-visible { outline: 3px solid #e4572e; outline-offset: 2px; }
 .row { display: flex; align-items: center; gap: 0.75rem; }
 .row span { min-width: 4rem; text-align: right; font-variant-numeric: tabular-nums; }
+.missed { margin: 0; text-align: right; font-size: 0.9rem; }
 .status {
   position: sticky;
   top: 0.5rem;

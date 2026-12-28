@@ -1,9 +1,6 @@
-import { rms } from './features'
+import { rms, speechFrames } from './features'
 
 const FRAME = 0.02
-const SPEECH_RMS = 0.01
-const ABOVE_BACKGROUND = 3
-const LOUDEST_BACKGROUND = 0.05
 const LEAST_SPEECH = 0.3
 const SILENCE_AFTER = 1
 const GIVE_UP = 4
@@ -34,13 +31,11 @@ export class Endpoint {
 
   private step(level: number): 'listening' | 'done' | 'silent' {
     this.levels.push(level)
-    // Judged afresh each time: if he starts at once, the room is only heard after he stops.
-    // Digital silence while the microphone warms up says nothing about the room.
-    const background = Math.min(LOUDEST_BACKGROUND, ...this.levels.filter(l => l > 0))
-    const limit = Math.max(SPEECH_RMS, ABOVE_BACKGROUND * background)
-    const spoke = seconds(this.levels.filter(l => l > limit).length) >= LEAST_SPEECH
-    const quiet = seconds(this.levels.length - 1 - this.levels.findLastIndex(l => l > limit))
-    const time = seconds(this.levels.length)
+    // Judged afresh each time: the longer it listens, the better it knows the room.
+    const speech = speechFrames(this.levels)
+    const spoke = seconds(speech.filter(Boolean).length) >= LEAST_SPEECH
+    const quiet = seconds(speech.length - 1 - speech.lastIndexOf(true))
+    const time = seconds(speech.length)
     if (spoke && (quiet >= SILENCE_AFTER || time >= LONGEST)) return 'done'
     if (!spoke && time >= GIVE_UP) return 'silent'
     return 'listening'

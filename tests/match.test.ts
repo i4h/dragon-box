@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { RATE } from '../src/voice/features'
 import { enroll, match } from '../src/voice/match'
-import { type Syllable, say } from './synth'
+import { type Syllable, mix, noise, say } from './synth'
 
 const words: Syllable[] = ['a', 'i', 'u', 'o']
 const wrong: Syllable[] = ['o', 'o', 'a', 'i']
@@ -55,3 +55,31 @@ test('setup needs four recordings', () =>
 
 test('a profile survives being stored', () =>
   expect(match(structuredClone(profile), good1)).toEqual(match(profile, good1)))
+
+const wrongScore = score(say(wrong, { pitch: 305 }))
+
+test.each([50, 100, 300, 700])('a %i ms pause between words is still him', gapMs =>
+  expect(score(say(words, { pitch: 305, gapMs }))).toBeGreaterThan(wrongScore + 25))
+
+test('a knock before he speaks does not matter', () => {
+  const knocked = new Float32Array(RATE * 2.2)
+  knocked.fill(0.4, 800, 800 + 480)
+  knocked.set(say(words, { pitch: 305 }), RATE * 0.7)
+  expect(score(knocked)).toBeGreaterThan(wrongScore + 25)
+})
+
+test.each([1, 0.5, 0.2])('in a room with noise, at loudness %f, it is still him', gain => {
+  const inRoom = (recording: Float32Array) => mix(recording, noise(recording.length, 0.004))
+  const setup = enroll([good1, good2, good3, good4].map(inRoom))
+  if (!setup.ok) throw new Error(setup.reason)
+  const right = match(setup.profile, inRoom(say(words, { pitch: 305, tempo: 1.08, gain })))
+  const other = match(setup.profile, inRoom(say(wrong, { pitch: 305, gain })))
+  if (right.kind !== 'scored' || other.kind !== 'scored') throw new Error('too quiet')
+  expect(right.score).toBeGreaterThan(45)
+  expect(right.score).toBeGreaterThan(other.score + 20)
+})
+
+test.each([[0.006, false], [0.01, true]])('a normal voice over noise of %f is heard', (loudness, rumble) => {
+  const quiet = say(words, { pitch: 305, gain: 0.3 })
+  expect(match(profile, mix(quiet, noise(quiet.length, loudness, rumble))).kind).toBe('scored')
+})

@@ -1,12 +1,18 @@
 /** All sound inside the engine is mono at this rate, with samples from -1 to 1. */
 export const RATE = 16000
 
-const TRIM_FRAME = 320
-const SPEECH_RMS = 0.005
+/** 20 ms, the step in which loudness is judged. */
+const FRAME = 320
+const WARM_UP = 10
+const SHORTEST_SOUND = 3
+const QUIETEST_SPEECH = 0.003
+const LOUDEST_ROOM = 0.05
+const ABOVE_ROOM = 3
 const WINDOW = 400
 const HOP = 160
 const FFT_SIZE = 512
 const MEL_BANDS = 26
+const MEL_FLOOR = 1e-5
 const COEFFICIENTS = 12
 
 export function resample(samples: Float32Array, fromRate: number): Float32Array {
@@ -38,38 +44,76 @@ export function rms(samples: Float32Array): number {
 }
 
 /** Cuts the quiet start and end, keeping gaps between words. Empty if nobody spoke. */
-export function trimSilence(samples: Float32Array): Float32Array {
-  const levels: number[] = []
-  for (let i = 0; i + TRIM_FRAME <= samples.length; i += TRIM_FRAME) {
-    levels.push(rms(samples.subarray(i, i + TRIM_FRAME)))
+/**
+ * Which 20 ms frames hold speech, from their loudness. The room's own noise is
+ * the level of the quietest tenth, so one odd frame cannot upset it.
+ */
+export function speechFrames(levels: number[]): boolean[] {
+  // Microphones fade in, and some start with digital silence: neither is the room.
+  const heard = [...(levels.length > 2 * WARM_UP ? levels.slice(WARM_UP) : levels)].sort((a, b) => a - b)
+  const room = Math.min(LOUDEST_ROOM, heard[Math.floor(heard.length / 10)] ?? 0)
+  const limit = Math.max(QUIETEST_SPEECH, ABOVE_ROOM * room)
+  const speech = levels.map(level => level > limit)
+  for (let start = 0; start < speech.length;) {
+    let end = start
+    while (end < speech.length && speech[end] === speech[start]) end++
+    // Shorter than any syllable: a knock.
+    if (speech[start] && end - start < SHORTEST_SOUND) speech.fill(false, start, end)
+    start = end
   }
-  const limit = Math.max(SPEECH_RMS, 0.1 * Math.max(0, ...levels))
-  const first = levels.findIndex(level => level > limit)
-  if (first < 0) return new Float32Array(0)
-  const last = levels.findLastIndex(level => level > limit)
-  return samples.slice(first * TRIM_FRAME, (last + 1) * TRIM_FRAME)
+  return speech
 }
 
-/** What was said: the shape of the sound every 10 ms, independent of loudness. */
-export function mfcc(samples: Float32Array): Float32Array[] {
-  const spectra: Float32Array[] = []
-  for (let i = 0; i + WINDOW <= samples.length; i += HOP) {
-    spectra.push(melEnergies(samples.subarray(i, i + WINDOW)))
-  }
-  let loudest = 0
-  for (const bands of spectra) for (const v of bands) loudest = Math.max(loudest, v)
-  const floor = loudest * 1e-6 + 1e-20
+export function speechSeconds(samples: Float32Array): number {
+  return (speechFrames(levelsOf(samples)).filter(Boolean).length * FRAME) / RATE
+}
 
-  const frames = spectra.map(bands => {
-    const frame = new Float32Array(COEFFICIENTS)
-    for (let k = 1; k <= COEFFICIENTS; k++) {
-      let sum = 0
-      for (let b = 0; b < MEL_BANDS; b++) {
-        sum += Math.log(bands[b] + floor) * Math.cos((Math.PI * k * (b + 0.5)) / MEL_BANDS)
-      }
-      frame[k - 1] = sum * Math.sqrt(2 / MEL_BANDS)
+function levelsOf(samples: Float32Array): number[] {
+  const levels: number[] = []
+  for (let i = 0; i + FRAME <= samples.length; i += FRAME) levels.push(rms(samples.subarray(i, i + FRAME)))
+  return levels
+}
+
+/** One recording's speech: loudness per band every 10 ms (1 is the loudest), and the room's noise per band. */
+export interface Sound {
+  bands: Float32Array[]
+  room: Float32Array
+}
+
+/** Pauses are left out, because he will not hesitate the same way twice. */
+export function soundOf(samples: Float32Array): Sound {
+  const speech = speechFrames(levelsOf(samples))
+  const bands: Float32Array[] = []
+  const room = new Float32Array(MEL_BANDS)
+  let quiet = 0
+  for (let i = 0; i + WINDOW <= samples.length; i += HOP) {
+    const from = Math.floor(i / FRAME)
+    const to = Math.min(speech.length - 1, Math.floor((i + WINDOW - 1) / FRAME))
+    if (speech[from] && speech[to]) {
+      bands.push(melEnergies(samples.subarray(i, i + WINDOW)))
+    } else if (!speech[from] && !speech[to]) {
+      melEnergies(samples.subarray(i, i + WINDOW)).forEach((v, b) => { room[b] += v })
+      quiet++
     }
-    return frame
+  }
+  let loudest = 1e-20
+  for (const frame of bands) for (const v of frame) loudest = Math.max(loudest, v)
+  return {
+    bands: bands.map(frame => frame.map((v, b) => Math.max(0, v - room[b] / (quiet || 1)) / loudest)),
+    room: room.map(v => v / (quiet || 1) / loudest),
+  }
+}
+
+/**
+ * The shape of the sound every 10 ms, independent of loudness. Anything quieter
+ * than `room` is blurred, so that recordings can be compared as if both were
+ * made in the noisier of their two rooms.
+ */
+export function mfcc(sound: Sound, room = sound.room): Float32Array[] {
+  const frames = sound.bands.map(bands => {
+    const logs = bands.map((v, b) => Math.log(v + Math.max(MEL_FLOOR, room[b])))
+    return Float32Array.from({ length: COEFFICIENTS }, (_, k) =>
+      logs.reduce((sum, v, b) => sum + v * cosines[k][b], 0))
   })
   for (let k = 0; k < COEFFICIENTS; k++) {
     const mean = frames.reduce((sum, frame) => sum + frame[k], 0) / frames.length
@@ -80,16 +124,13 @@ export function mfcc(samples: Float32Array): Float32Array[] {
 
 /** How high the voice is, in Hz. Null when it has no pitch, as in a whisper. */
 export function medianPitch(samples: Float32Array): number | null {
-  const speech = trimSilence(samples)
-  const size = RATE * 0.04
-  const limit = 0.1 * rms(speech)
+  const speech = speechFrames(levelsOf(samples))
   const pitches: number[] = []
   let spoken = 0
-  for (let i = 0; i + size <= speech.length; i += size / 2) {
-    const frame = speech.subarray(i, i + size)
-    if (rms(frame) <= limit) continue
+  for (let n = 0; n + 1 < speech.length; n++) {
+    if (!speech[n] || !speech[n + 1]) continue
     spoken++
-    const pitch = framePitch(frame)
+    const pitch = framePitch(samples.subarray(n * FRAME, (n + 2) * FRAME))
     if (pitch !== null) pitches.push(pitch)
   }
   return pitches.length === 0 || pitches.length < 0.2 * spoken ? null : median(pitches)
@@ -157,6 +198,10 @@ function flatten(x: Float32Array): Float32Array {
 }
 
 const hamming = Float32Array.from({ length: WINDOW }, (_, i) => 0.54 - 0.46 * Math.cos((2 * Math.PI * i) / (WINDOW - 1)))
+
+const cosines = Array.from({ length: COEFFICIENTS }, (_, k) =>
+  Float32Array.from({ length: MEL_BANDS }, (_, b) =>
+    Math.sqrt(2 / MEL_BANDS) * Math.cos((Math.PI * (k + 1) * (b + 0.5)) / MEL_BANDS)))
 
 const melFilters = (() => {
   const toMel = (hz: number) => 2595 * Math.log10(1 + hz / 700)

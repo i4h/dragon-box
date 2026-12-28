@@ -13,9 +13,16 @@ const WORKLET = `registerProcessor('tap', class extends AudioWorkletProcessor {
 })`
 /** Longer than any recording: if we are still waiting then, no sound is arriving. */
 const STUCK_MS = 9000
+const START_MS = 4000
+
+export interface Listener {
+  /** Sound is arriving: he can speak now. */
+  onReady(): void
+  onLevel(level: number): void
+}
 
 /** Records until he stops speaking. Call it straight from a tap, or iOS keeps the sound off. */
-export async function record(onLevel: (level: number) => void): Promise<Recording> {
+export async function record(listener: Listener): Promise<Recording> {
   const context = new AudioContext()
   let stream: MediaStream | undefined
   try {
@@ -27,30 +34,34 @@ export async function record(onLevel: (level: number) => void): Promise<Recordin
     } catch {
       return { kind: 'denied' }
     }
-    await resumed
     const module = URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' }))
-    await context.audioWorklet.addModule(module)
+    const started = await Promise.race([
+      Promise.all([resumed, context.audioWorklet.addModule(module)]).then(() => true),
+      new Promise<false>(resolve => setTimeout(resolve, START_MS, false)),
+    ])
     URL.revokeObjectURL(module)
-    return await listen(context, stream, onLevel)
+    return started ? await listen(context, stream, listener) : { kind: 'interrupted' }
   } finally {
     stream?.getTracks().forEach(track => track.stop())
     void context.close()
   }
 }
 
-function listen(context: AudioContext, stream: MediaStream, onLevel: (level: number) => void): Promise<Recording> {
+function listen(context: AudioContext, stream: MediaStream, listener: Listener): Promise<Recording> {
   return new Promise(resolve => {
     const chunks: Float32Array[] = []
     const endpoint = new Endpoint(context.sampleRate)
     const source = context.createMediaStreamSource(stream)
     const tap = new AudioWorkletNode(context, 'tap')
     const [track] = stream.getAudioTracks()
+    let ready = false
 
     const finish = (result: Recording) => {
       clearTimeout(stuck)
       tap.port.onmessage = null
       context.onstatechange = null
       track.onended = null
+      track.onmute = null
       document.removeEventListener('visibilitychange', onHide)
       source.disconnect()
       resolve(result)
@@ -61,10 +72,17 @@ function listen(context: AudioContext, stream: MediaStream, onLevel: (level: num
 
     document.addEventListener('visibilitychange', onHide)
     track.onended = interrupt
+    // A call can take the microphone while the page stays in view.
+    track.onmute = interrupt
     context.onstatechange = () => { if (context.state !== 'running') interrupt() }
     tap.port.onmessage = ({ data }: MessageEvent<Float32Array>) => {
       chunks.push(data)
-      onLevel(data.reduce((peak, v) => Math.max(peak, Math.abs(v)), 0))
+      const peak = data.reduce((max, v) => Math.max(max, Math.abs(v)), 0)
+      if (!ready && peak > 0) {
+        ready = true
+        listener.onReady()
+      }
+      listener.onLevel(peak)
       const state = endpoint.push(data)
       if (state === 'silent') finish({ kind: 'silent' })
       if (state === 'done') finish({ kind: 'ok', samples: resample(join(chunks), context.sampleRate) })
