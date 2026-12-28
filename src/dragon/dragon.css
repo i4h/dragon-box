@@ -1,0 +1,30 @@
+.dragon .ink{stroke:var(--ink);stroke-width:5;stroke-linejoin:round}
+.dragon .thin{stroke:var(--ink);stroke-width:3;stroke-linejoin:round}
+.dragon *{transform-box:view-box}
+.dragon .near,.dragon .far,.dragon .tail,.dragon .head,.dragon .lid,.dragon .jaw,.dragon .eye{transition:transform .32s cubic-bezier(.2,.9,.2,1.1)}
+.dragon .near{transform-origin:226px 288px;transform:rotate(56deg) scale(.62,.5)}
+.dragon .far{transform-origin:186px 280px;transform:rotate(-34deg) scale(.5,.4)}
+.dragon .tail{transform-origin:290px 372px}.dragon .head{transform-origin:140px 262px}.dragon .jaw{transform-origin:138px 206px}.dragon .lid{transform-origin:152px 404px}
+.dragon .eye{transform-origin:110px 168px;transform:scaleY(.45)}
+.dragon .fire,.dragon .glow,.dragon .wave,.dragon .boom,.dragon .rays{opacity:0;transition:opacity .15s}
+.dragon .body{transform-origin:215px 440px;animation:breathe 3.6s ease-in-out infinite}
+@keyframes breathe{50%{transform:scale(1.008,1.018)}}
+[data-mood=listen] .head{transform:translate(-6px,12px) rotate(-6deg)}
+[data-mood=listen] .eye,[data-mood=match] .eye{transform:none}[data-mood=no-match] .eye{transform:scale(1.15)}
+[data-mood=listen] .wave{opacity:1;animation:pulse .8s infinite}@keyframes pulse{50%{opacity:.25}}
+[data-mood=match] .near{transform:rotate(-12deg) scale(1.2)}[data-mood=match] .far{transform:rotate(-2deg) scale(1.15)}
+[data-mood=match] .lid{transform:rotate(38deg)}[data-mood=match] .glow{opacity:1}[data-mood=match] .rays{opacity:.5}
+[data-mood=match] .head{transform:translate(4px,-8px) rotate(5deg)}
+[data-mood=no-match] .near{transform:rotate(-14deg) scale(.95,1)}[data-mood=no-match] .far{transform:rotate(-12deg) scale(.85)}
+[data-mood=no-match] .jaw{transform:rotate(-17deg)}[data-mood=no-match] .head{transform:translate(-2px,2px) rotate(2deg)}
+[data-mood=no-match] .fire{opacity:1;animation:flicker .13s infinite alternate}
+.dragon .fire{transform-origin:66px 208px}@keyframes flicker{to{transform:scale(1.07,.92)}}
+[data-mood=no-match] .tail{animation:thump .8s infinite}
+@keyframes thump{0%,100%{transform:rotate(0)}40%{transform:rotate(-10deg);animation-timing-function:ease-in}60%{transform:translate(-26px,46px) rotate(13deg)}72%{transform:translate(-26px,42px) rotate(11deg)}}
+[data-mood=no-match] .boom{animation:boom .8s infinite}@keyframes boom{0%,56%{opacity:0}60%,88%{opacity:1}100%{opacity:0}}
+[data-mood=no-match] .scene{animation:shake .8s infinite}@keyframes shake{0%,58%,76%,100%{transform:none}62%{transform:translateY(5px)}68%{transform:translateY(-3px)}}
+[data-mood=too-quiet] .head{transform:translate(-14px,20px) rotate(-10deg)}
+[data-mood=too-quiet] .eye{transform:none}
+[data-mood=too-quiet] .wave{opacity:1;animation:pulse .4s infinite}
+[data-mood=listen] .wave{transform-origin:14px 200px;transform:scale(calc(.8 + var(--level,0)*.7))}
+@media (prefers-reduced-motion:reduce){.dragon *{animation:none!important;transition:none!important}[data-mood=no-match] .boom{opacity:1}}
