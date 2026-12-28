@@ -1,0 +1,87 @@
+import { Endpoint } from './endpoint'
+import { resample } from './features'
+
+export type Recording =
+  | { kind: 'ok'; samples: Float32Array }
+  | { kind: 'silent' | 'denied' | 'interrupted' }
+
+const WORKLET = `registerProcessor('tap', class extends AudioWorkletProcessor {
+  process([input]) {
+    if (input[0]) this.port.postMessage(input[0].slice())
+    return true
+  }
+})`
+/** Longer than any recording: if we are still waiting then, no sound is arriving. */
+const STUCK_MS = 9000
+
+/** Records until he stops speaking. Call it straight from a tap, or iOS keeps the sound off. */
+export async function record(onLevel: (level: number) => void): Promise<Recording> {
+  const context = new AudioContext()
+  let stream: MediaStream | undefined
+  try {
+    const resumed = context.resume()
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+      })
+    } catch {
+      return { kind: 'denied' }
+    }
+    await resumed
+    const module = URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' }))
+    await context.audioWorklet.addModule(module)
+    URL.revokeObjectURL(module)
+    return await listen(context, stream, onLevel)
+  } finally {
+    stream?.getTracks().forEach(track => track.stop())
+    void context.close()
+  }
+}
+
+function listen(context: AudioContext, stream: MediaStream, onLevel: (level: number) => void): Promise<Recording> {
+  return new Promise(resolve => {
+    const chunks: Float32Array[] = []
+    const endpoint = new Endpoint(context.sampleRate)
+    const source = context.createMediaStreamSource(stream)
+    const tap = new AudioWorkletNode(context, 'tap')
+    const [track] = stream.getAudioTracks()
+
+    const finish = (result: Recording) => {
+      clearTimeout(stuck)
+      tap.port.onmessage = null
+      context.onstatechange = null
+      track.onended = null
+      document.removeEventListener('visibilitychange', onHide)
+      source.disconnect()
+      resolve(result)
+    }
+    const interrupt = () => finish({ kind: 'interrupted' })
+    const onHide = () => { if (document.hidden) interrupt() }
+    const stuck = setTimeout(interrupt, STUCK_MS)
+
+    document.addEventListener('visibilitychange', onHide)
+    track.onended = interrupt
+    context.onstatechange = () => { if (context.state !== 'running') interrupt() }
+    tap.port.onmessage = ({ data }: MessageEvent<Float32Array>) => {
+      chunks.push(data)
+      onLevel(data.reduce((peak, v) => Math.max(peak, Math.abs(v)), 0))
+      const state = endpoint.push(data)
+      if (state === 'silent') finish({ kind: 'silent' })
+      if (state === 'done') finish({ kind: 'ok', samples: resample(join(chunks), context.sampleRate) })
+    }
+    source.connect(tap)
+    // Some browsers only run nodes that lead to the speaker. This one outputs silence.
+    tap.connect(context.destination)
+    if (document.hidden) interrupt()
+  })
+}
+
+function join(chunks: Float32Array[]): Float32Array {
+  const all = new Float32Array(chunks.reduce((n, chunk) => n + chunk.length, 0))
+  let at = 0
+  for (const chunk of chunks) {
+    all.set(chunk, at)
+    at += chunk.length
+  }
+  return all
+}
