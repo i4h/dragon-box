@@ -2,10 +2,11 @@ import { Tries } from '../box/lock'
 import { getSettings } from '../box/store'
 import { Dragon } from '../dragon/dragon'
 import { stopSpeaking } from '../dragon/speak'
-import { type VoiceProfile, learn, match } from '../voice/match'
+import { type VoiceProfile, learn, match, scoreOf } from '../voice/match'
 import { listen } from '../voice/microphone'
 import { el } from './dom'
 import { button } from './icons'
+import { noteTry } from './last-tries'
 import { MIC_PROBLEMS } from './problems'
 import type { Screen } from './screen'
 
@@ -20,7 +21,8 @@ export const guard: Screen = (host, go) => {
   const dragon = new Dragon(stage)
   stage.disabled = true
   host.replaceChildren(stage, shield(() => go('pin')))
-  void dragon.show('guard')
+  // The browser lets nobody speak before the first tap.
+  dragon.pose('guard')
 
   void getSettings().then(settings => {
     profile = learn(settings.setup!)
@@ -38,10 +40,17 @@ export const guard: Screen = (host, go) => {
   }
 
   async function answer(): Promise<boolean> {
+    // Silent, and no request to speak until the microphone listens: he starts at
+    // once, and without his first syllable the dragon does not know him.
+    stopSpeaking()
+    dragon.pose('listen', 'Get ready…')
     const heard = await listen({
-      onReady: () => { stage.dataset.recording = '' },
+      onReady: () => {
+        stage.dataset.recording = ''
+        dragon.pose('listen')
+      },
       onLevel: level => dragon.level(Math.min(1, level * 3)),
-    }, () => dragon.show('listen'), leaving.signal).catch(() => ({ kind: 'interrupted' as const }))
+    }, leaving.signal).catch(() => ({ kind: 'interrupted' as const }))
     delete stage.dataset.recording
     dragon.level(0)
     if (leaving.signal.aborted) return false
@@ -51,10 +60,15 @@ export const guard: Screen = (host, go) => {
     }
     const result = heard.kind === 'ok' && profile ? match(profile, heard.samples) : null
     if (result?.kind !== 'scored') {
+      if (heard.kind === 'ok') noteTry('Too quiet.', heard.samples)
       await dragon.show('too-quiet')
       return false
     }
-    if (result.score >= opensAt) {
+    const opens = result.score >= opensAt
+    if (heard.kind === 'ok') {
+      noteTry(`${opens ? 'Opened' : 'Stayed shut'}. Words ${scoreOf(result.words)}, voice ${scoreOf(result.voice)}`, heard.samples)
+    }
+    if (opens) {
       tries.hit()
       await dragon.show('match')
       return true

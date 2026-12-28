@@ -4,6 +4,7 @@ import { learn, match, scoreOf } from '../voice/match'
 import { listen } from '../voice/microphone'
 import { el } from './dom'
 import { button } from './icons'
+import { lastTries, replay } from './last-tries'
 import { newPin } from './pinpad'
 import { MIC_PROBLEMS } from './problems'
 import type { Screen } from './screen'
@@ -71,7 +72,7 @@ export const grownUps: Screen = (host, go) => {
       const heard = await listen({
         onReady: () => { result.textContent = 'Speak now!' },
         onLevel: () => {},
-      }, undefined, leaving.signal).catch(() => ({ kind: 'interrupted' as const }))
+      }, leaving.signal).catch(() => ({ kind: 'interrupted' as const }))
       const answer = heard.kind === 'ok' ? match(learn(settings.setup!), heard.samples) : null
       if (answer?.kind === 'scored') {
         result.textContent = `Score ${answer.score}: the vault ${answer.score >= opensAt ? 'opens' : 'stays shut'}`
@@ -85,6 +86,9 @@ export const grownUps: Screen = (host, go) => {
       el('label', { className: 'strict' }, el('span', {}, 'Friendly'), slider, el('span', {}, 'Strict'), value),
       el('p', {}, 'The vault opens at this score or above. If it turns him away, make it friendlier.'),
       attempt, result, parts,
+      lastTries.length ? el('h3', {}, 'Last tries at the vault') : null,
+      ...lastTries.map(t => el('div', { className: 'binned', testid: 'last-try' }, el('span', { className: 'grow' }, t.result),
+        button('play', 'Hear what the dragon heard', 'hear-try', () => replay(t.samples), { quiet: true }))),
       button('voice', 'Record his voice again', 'new-voice', () => inside('His voice', teach(setup =>
         void saveSettings({ setup }).then(overview), leaving.signal))))
   }

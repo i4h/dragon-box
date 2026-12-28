@@ -5,10 +5,9 @@ declare global {
 }
 
 /** Tests stand in for the microphone here; other builds leave this out. */
-export const listen: typeof record = async (listener, before, signal) => {
+export const listen: typeof record = async (listener, signal) => {
   if (import.meta.env.MODE === 'test' && window.__record) {
-    await before?.()
     return signal?.aborted ? { kind: 'interrupted' } : window.__record(listener)
   }
-  return record(listener, before, signal)
+  return record(listener, signal)
 }

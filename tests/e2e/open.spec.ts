@@ -69,11 +69,42 @@ test('ten quick taps make one recording', async ({ page }) => {
   expect((await log(page)).filter((e: string) => e === 'microphone')).toHaveLength(1)
 })
 
-test('the microphone opens only after the dragon has finished speaking', async ({ page }) => {
+test('the dragon asks only once the microphone listens, and is silent until he has answered', async ({ page }) => {
   const next = await setUp(page)
-  await page.evaluate(() => { (window as any).__log.length = 0 })
-  await openBox(page, next)
-  expect((await log(page)).slice(0, 3)).toEqual(['voice starts', 'voice ends', 'microphone'])
+  await page.evaluate(() => {
+    const w = window as any
+    w.__log.length = 0
+    const real = w.__record
+    w.__record = async (listener: any) => {
+      await new Promise(r => setTimeout(r, 1200))
+      return real(listener)
+    }
+  })
+  next.push(him())
+  await page.getByTestId('dragon').click()
+  await expect(page.getByTestId('say')).toHaveText('Get ready…')
+  await page.waitForTimeout(600)
+  await expect(page.getByTestId('say')).toHaveText('Get ready…')
+  await expect(page.getByTestId('add')).toBeVisible()
+  expect((await log(page)).slice(0, 2)).toEqual(['microphone', 'voice starts'])
+})
+
+test('the grown-up can see and hear the last tries at the vault', async ({ page }) => {
+  const next = await setUp(page)
+  next.push(whisper())
+  await page.getByTestId('dragon').click()
+  await expect(page.locator('[data-mood=too-quiet]')).toBeVisible()
+  await expect(page.getByTestId('dragon')).toBeEnabled()
+  next.push(grownup())
+  await page.getByTestId('dragon').click()
+  await expect(page.locator('[data-mood=no-match]')).toBeVisible()
+  await holdShield(page)
+  await enterPin(page, '1234')
+  await expect(page.getByTestId('last-try')).toHaveCount(2)
+  await expect(page.getByTestId('last-try').first()).toHaveText(/Stayed shut\. Words \d+, voice \d+/)
+  await expect(page.getByTestId('last-try').last()).toHaveText(/Too quiet/)
+  await page.getByTestId('hear-try').first().click()
+  await expect(page.getByTestId('open-vault')).toBeVisible()
 })
 
 test('the recordings from the voice test can be reused', async ({ page }) => {
@@ -118,16 +149,15 @@ test('a phone without a voice still shows the lines', async ({ page }) => {
   await openBox(page, next)
 })
 
-test('leaving while the dragon talks opens no microphone', async ({ page }) => {
-  await setUp(page)
-  await page.evaluate(() => {
-    ;(window as any).__log.length = 0
-    ;(window as any).speechSynthesis.speak = (u: any) => setTimeout(() => u.onend(), 2000)
-  })
+test('leaving while the microphone starts ends the try', async ({ page }) => {
+  const next = await setUp(page)
+  await page.evaluate(() => { (window as any).__slow = 1500 })
+  next.push(him())
   await page.getByTestId('dragon').click()
   await holdShield(page)
-  await page.waitForTimeout(2000)
-  expect(await log(page)).not.toContain('microphone')
+  await page.waitForTimeout(1500)
+  await expect(page.getByTestId('digit-1')).toBeVisible()
+  await expect(page.getByTestId('add')).toHaveCount(0)
 })
 
 test('a full phone does not stop the app from starting', async ({ page }) => {

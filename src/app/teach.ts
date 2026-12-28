@@ -32,7 +32,7 @@ export function teach(onDone: (setup: Float32Array[]) => void, leaving?: AbortSi
     const result = await listen({
       onReady: () => { message.textContent = 'Speak now!' },
       onLevel: level => mic.style.setProperty('--level', String(Math.min(1, level * 3))),
-    }, undefined, leaving).catch(() => ({ kind: 'interrupted' as const }))
+    }, leaving).catch(() => ({ kind: 'interrupted' as const }))
     mic.style.setProperty('--level', '0')
     if (result.kind !== 'ok') return MIC_PROBLEMS[result.kind]
     if (medianPitch(result.samples) === null) return MIC_PROBLEMS.silent

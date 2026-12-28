@@ -16,12 +16,15 @@ export class Dragon {
     host.append(this.panel, this.figure)
   }
 
-  /** Strikes the pose and says the line, or `text` instead. Resolves when it has been spoken. */
-  async show(mood: Mood, text = line(mood)): Promise<void> {
+  /** Strikes the pose and shows the line, or `text` instead, without a sound. */
+  pose(mood: Mood, text = line(mood)): void {
     this.host.dataset.mood = mood
     this.panel.textContent = text
-    // He has not tapped yet, so the browser would not let the dragon speak.
-    if (mood === 'guard') return
+  }
+
+  /** The same, spoken aloud. Resolves when it has been said. */
+  async show(mood: Mood, text = line(mood)): Promise<void> {
+    this.pose(mood, text)
     await Promise.all([
       speak(text, 'en-GB', LONGEST_LINE_MS),
       new Promise(resolve => setTimeout(resolve, SHORTEST_SHOW_MS)),

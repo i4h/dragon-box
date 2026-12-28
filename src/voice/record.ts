@@ -23,18 +23,15 @@ export interface Listener {
 
 /**
  * Records until he stops speaking. Call it straight from a tap, or iOS keeps the
- * sound off. The microphone opens only once `before` is done, so that it never
- * hears the dragon. `signal` ends it early, as "interrupted".
+ * sound off. `signal` ends it early, as "interrupted".
  */
-export async function record(listener: Listener, before?: () => Promise<void>, signal?: AbortSignal): Promise<Recording> {
+export async function record(listener: Listener, signal?: AbortSignal): Promise<Recording> {
   const context = new AudioContext()
   let stream: MediaStream | undefined
   try {
     const resumed = context.resume()
     // Refused if the recording ends before the sound has started.
     resumed.catch(() => {})
-    await before?.()
-    if (signal?.aborted) return { kind: 'interrupted' }
     try {
       stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
@@ -44,8 +41,7 @@ export async function record(listener: Listener, before?: () => Promise<void>, s
     }
     const module = URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' }))
     const started = await Promise.race([
-      // Once more, because the dragon's voice may have paused it.
-      Promise.all([resumed, context.resume(), context.audioWorklet.addModule(module)]).then(() => true),
+      Promise.all([resumed, context.audioWorklet.addModule(module)]).then(() => true),
       new Promise<false>(resolve => setTimeout(resolve, START_MS, false)),
     ])
     URL.revokeObjectURL(module)
