@@ -27,6 +27,6 @@ export function button(
   name: IconName, label: string, testid: string, onclick: () => void,
   { quiet = false, look = '' }: { quiet?: boolean; look?: string } = {},
 ): HTMLButtonElement {
-  return el('button', { className: `button ${quiet ? 'quiet' : ''} ${look}`, testid, onclick, ariaLabel: label, type: 'button' } as object,
+  return el('button', { className: `button ${quiet ? 'quiet' : ''} ${look}`, testid, onclick, ariaLabel: label, type: 'button' },
     icon(name), quiet ? null : el('span', {}, label))
 }

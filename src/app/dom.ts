@@ -1,4 +1,4 @@
-type Props = Omit<Partial<HTMLElement>, 'style' | 'dataset'> & {
+type Props<T> = Partial<Omit<T, 'style' | 'dataset'>> & {
   testid?: string
   data?: Record<string, string>
   attrs?: Record<string, string>
@@ -6,9 +6,9 @@ type Props = Omit<Partial<HTMLElement>, 'style' | 'dataset'> & {
 
 /** Creates an element. Strings become text, never markup, so his treasures cannot break the page. */
 export function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K, props: Props = {}, ...children: (Node | string | null)[]
+  tag: K, props: Props<HTMLElementTagNameMap[K]> = {}, ...children: (Node | string | null)[]
 ): HTMLElementTagNameMap[K] {
-  const { testid, data, attrs, ...rest } = props
+  const { testid, data, attrs, ...rest } = props as Props<HTMLElement>
   const element = Object.assign(document.createElement(tag), rest)
   if (testid) element.dataset.testid = testid
   Object.assign(element.dataset, data)

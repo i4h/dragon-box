@@ -1,3 +1,4 @@
+import { type Pin, makePin } from '../box/lock'
 import { el } from './dom'
 import { button } from './icons'
 
@@ -24,4 +25,17 @@ export function pinPad(onDone: (digits: string) => void): HTMLElement {
   return el('div', { className: 'pinpad' }, dots,
     el('div', { className: 'keys' }, ...[...'123456789'].map(key), el('span'), key('0'),
       button('back', 'Delete', 'digit-delete', () => { digits = digits.slice(0, -1); draw() }, { quiet: true, look: 'key' })))
+}
+
+/** Asks for a new PIN twice, until both are the same. */
+export function newPin(onDone: (pin: Pin) => void): HTMLElement {
+  let first = ''
+  const title = el('h2', {}, 'Choose a PIN')
+  const message = el('p', { className: 'message', testid: 'message', attrs: { role: 'status' } })
+  return el('div', {}, title, message, pinPad(digits => {
+    if (first === digits) return void makePin(digits).then(onDone)
+    message.textContent = first ? 'That was different. Choose a PIN again.' : ''
+    first = first ? '' : digits
+    title.textContent = first ? 'Enter it once more' : 'Choose a PIN'
+  }))
 }

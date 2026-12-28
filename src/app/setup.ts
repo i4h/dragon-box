@@ -1,9 +1,9 @@
-import { type Pin, makePin } from '../box/lock'
+import type { Pin } from '../box/lock'
 import { saveSettings } from '../box/store'
 import { trialThreshold, trialSetup } from './trial-recordings'
 import { el } from './dom'
 import { button } from './icons'
-import { pinPad } from './pinpad'
+import { newPin } from './pinpad'
 import type { Screen } from './screen'
 import { teach } from './teach'
 
@@ -22,20 +22,10 @@ export const setup: Screen = (host, go) => {
       button('yes', 'Continue here', 'continue-here', choosePin, { look: 'gold' }))
   }
 
-  function choosePin(again = '') {
-    let first = ''
-    const title = el('h2', {}, 'Choose a PIN')
-    const message = el('p', { className: 'message', testid: 'message', attrs: { role: 'status' } }, again)
-    step('For the grown-up', title, message, pinPad(digits => {
-      if (!first) {
-        first = digits
-        title.textContent = 'Enter it once more'
-        message.textContent = ''
-      } else if (first !== digits) {
-        choosePin('That was different. Choose a PIN again.')
-      } else {
-        void makePin(digits).then(made => { pin = made; void secretWords() })
-      }
+  function choosePin() {
+    step('For the grown-up', newPin(made => {
+      pin = made
+      void secretWords()
     }))
   }
 
@@ -43,7 +33,7 @@ export const setup: Screen = (host, go) => {
     const old = await trialSetup()
     step('Teach the dragon',
       p('Choose two or three secret words that sound very different. Say them the same way four times, in a quiet room.'),
-      teach(recordings => goodToKnow(recordings)),
+      teach(goodToKnow),
       old && el('div', {}, p('Or take the four recordings from the voice test:'),
         button('voice', 'Use the voice test recordings', 'reuse', () => void trialThreshold().then(t => goodToKnow(old, t)))))
   }

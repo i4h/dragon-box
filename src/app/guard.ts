@@ -16,7 +16,7 @@ export const guard: Screen = (host, go) => {
   let here = true
   let profile: VoiceProfile | null = null
   let strictness = 0
-  const stage = el('button', { className: 'stage', testid: 'dragon', ariaLabel: 'Wake the dragon', onclick: () => void challenge() } as object)
+  const stage = el('button', { className: 'stage', testid: 'dragon', ariaLabel: 'Wake the dragon', onclick: () => void challenge() })
   const dragon = new Dragon(stage)
   stage.disabled = true
   host.replaceChildren(stage, shield(() => go('pin')))
