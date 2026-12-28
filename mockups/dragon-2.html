@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dragon mockup 2</title>
+<style>
+:root{--ink:#090b16;--gold:#ffc21a;--red:#d9182d}
+body{margin:0;background:var(--ink);color:#fff;font-family:"Avenir Next Condensed","sans-serif-condensed","Roboto Condensed","Arial Narrow",Impact,sans-serif}
+main{max-width:430px;margin:auto;height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+.say{margin:14px 14px 0;min-height:66px;box-sizing:border-box;display:grid;place-items:center;text-align:center;background:var(--gold);color:var(--ink);padding:8px 22px;font-size:25px;line-height:1.05;font-weight:900;font-style:italic;text-transform:uppercase;clip-path:polygon(0 8%,100% 0,97% 92%,3% 100%)}
+[data-mood=no] .say{background:var(--red);color:#fff}
+svg{width:100%;flex:1;min-height:0;display:block}
+nav{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px 12px 16px;background:var(--ink)}
+nav button{min-height:54px;border:0;background:#26304f;color:#fff;font:italic 900 18px/1 inherit;font-family:inherit;font-weight:900;font-size:18px;font-style:italic;text-transform:uppercase;letter-spacing:.03em;clip-path:polygon(5% 0,100% 0,95% 100%,0 100%)}
+nav button[aria-pressed=true]{background:var(--gold);color:var(--ink)}
+nav button:focus-visible{background:#fff;color:var(--ink)}
+.ink{stroke:var(--ink);stroke-width:5;stroke-linejoin:round}
+.thin{stroke:var(--ink);stroke-width:3;stroke-linejoin:round}
+#dragon *{transform-box:view-box}
+.near,.far,.tail,.head,.lid,.jaw,.eye{transition:transform .32s cubic-bezier(.2,.9,.2,1.1)}
+.near{transform-origin:226px 288px;transform:rotate(56deg) scale(.62,.5)}
+.far{transform-origin:186px 280px;transform:rotate(-34deg) scale(.5,.4)}
+.tail{transform-origin:290px 372px}.head{transform-origin:140px 262px}.jaw{transform-origin:138px 206px}.lid{transform-origin:152px 404px}
+.eye{transform-origin:110px 168px;transform:scaleY(.45)}
+.fire,.glow,.wave,.boom,.rays{opacity:0;transition:opacity .15s}
+.body{transform-origin:215px 440px;animation:breathe 3.6s ease-in-out infinite}
+@keyframes breathe{50%{transform:scale(1.008,1.018)}}
+[data-s=listen] .head{transform:translate(-6px,12px) rotate(-6deg)}
+[data-s=listen] .eye,[data-s=yes] .eye{transform:none}[data-s=no] .eye{transform:scale(1.15)}
+[data-s=listen] .wave{opacity:1;animation:pulse .8s infinite}@keyframes pulse{50%{opacity:.25}}
+[data-s=yes] .near{transform:rotate(-12deg) scale(1.2)}[data-s=yes] .far{transform:rotate(-2deg) scale(1.15)}
+[data-s=yes] .lid{transform:rotate(38deg)}[data-s=yes] .glow{opacity:1}[data-s=yes] .rays{opacity:.5}
+[data-s=yes] .head{transform:translate(4px,-8px) rotate(5deg)}
+[data-s=no] .near{transform:rotate(-14deg) scale(.95,1)}[data-s=no] .far{transform:rotate(-12deg) scale(.85)}
+[data-s=no] .jaw{transform:rotate(-17deg)}[data-s=no] .head{transform:translate(-2px,2px) rotate(2deg)}
+[data-s=no] .fire{opacity:1;animation:flicker .13s infinite alternate}
+.fire{transform-origin:66px 208px}@keyframes flicker{to{transform:scale(1.07,.92)}}
+[data-s=no] .tail{animation:thump .8s infinite}
+@keyframes thump{0%,100%{transform:rotate(0)}40%{transform:rotate(-10deg);animation-timing-function:ease-in}60%{transform:translate(-26px,46px) rotate(13deg)}72%{transform:translate(-26px,42px) rotate(11deg)}}
+[data-s=no] .boom{animation:boom .8s infinite}@keyframes boom{0%,56%{opacity:0}60%,88%{opacity:1}100%{opacity:0}}
+[data-s=no] .scene{animation:shake .8s infinite}@keyframes shake{0%,58%,76%,100%{transform:none}62%{transform:translateY(5px)}68%{transform:translateY(-3px)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}[data-s=no] .boom{opacity:1}}
+</style>
+<main id="main">
+<div class="say" id="say" aria-live="polite"></div>
+<svg id="dragon" data-s="guard" viewBox="-55 -10 475 520" role="img" aria-label="An armoured dragon guarding a steel vault">
+<defs>
+<pattern id="dots" width="11" height="11" patternUnits="userSpaceOnUse" patternTransform="rotate(30)"><circle cx="5.5" cy="5.5" r="2.4" fill="#090b16"/></pattern>
+<linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient>
+<mask id="top"><rect x="-200" y="-200" width="800" height="560" fill="url(#fade)"/></mask>
+<radialGradient id="gl"><stop offset="0" stop-color="#eaffff"/><stop offset=".4" stop-color="#36e0ff" stop-opacity=".8"/><stop offset="1" stop-color="#36e0ff" stop-opacity="0"/></radialGradient>
+<g id="wing">
+<path class="ink" d="M0 0L18-96L62-232L186-168L148-142L150-104L112-94L108-60L72-52L62-22L30-22Z" fill="#d9182d"/>
+<path d="M18-96L62-232L150-104L112-94Z" fill="#a50f28"/><path d="M12-60L112-94L108-60L72-52Z" fill="#8a0c26"/>
+<path d="M62-232L186-168L148-142Z" fill="#f2432f"/>
+<path d="M0 0L18-96L62-232M18-96L186-168M14-76L150-104M8-46L108-60" fill="none" stroke="#090b16" stroke-width="13" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M0 0L18-96L62-232M18-96L182-166M14-76L146-103M8-46L104-59" fill="none" stroke="#5b7394" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>
+<path class="thin" d="M70-226L46-262L50-224Z" fill="#f4ead0"/>
+</g>
+</defs>
+<g class="scene">
+<rect x="-200" y="-200" width="800" height="900" fill="#e8501f"/>
+<circle cx="190" cy="215" r="178" fill="#ffb020"/>
+<g class="rays" id="rays" fill="#fff"></g>
+<rect x="-200" y="-200" width="800" height="560" fill="url(#dots)" mask="url(#top)" opacity=".55"/>
+<path d="M-200 400L-60 300L-10 340L60 262L120 350L200 300L290 352L350 270L430 350L600 290V700H-200Z" fill="#7d1530"/>
+<path d="M-200 448L-40 432L80 446L250 434L420 446L600 436V800H-200Z" fill="#1a1530"/>
+<g class="far"><g transform="translate(186 280) scale(-1.05 1)"><use href="#wing"/><path d="M0 0L18-96L62-232L186-168L148-142L150-104L112-94L108-60L72-52L62-22L30-22Z" fill="#090b16" opacity=".35"/></g></g>
+<g class="body">
+<g class="tail">
+<path d="M270 384L338 396L378 352L368 290L352 256" fill="none" stroke="#090b16" stroke-width="47" stroke-linejoin="round"/>
+<path d="M270 384L338 396L378 352L368 290L352 256" fill="none" stroke="#2f5b8a" stroke-width="37" stroke-linejoin="round"/>
+<path d="M270 394L334 406L368 360" fill="none" stroke="#1d3a60" stroke-width="16" stroke-linejoin="round"/>
+<g id="tailplates"></g>
+<g transform="translate(346 226) rotate(-12)">
+<path class="ink" d="M-38-12L-74-22L-38-34ZM38-12L74-22L38-34ZM-28-40L-40-76L-6-50ZM28-40L40-76L6-50ZM-34 8L-60 26L-22 24ZM34 8L60 26L22 24Z" fill="#f4ead0"/>
+<path class="ink" d="M-26-52L26-52L46-22L32 18L0 32L-32 18L-46-22Z" fill="#59657d"/>
+<path d="M-26-52L26-52L12-24L-14-24Z" fill="#a9b6cc"/><path d="M-26-52L-14-24L-20 4L-32 18L-46-22Z" fill="#7d8aa3"/><path d="M12-24L26-52L46-22L32 18L16 4Z" fill="#434e66"/>
+<path class="thin" d="M-14-24L12-24L16 4L-2 16L-20 4Z" fill="#d9182d"/></g>
+</g>
+<path class="ink" d="M122 306L168 262L232 256L292 284L322 338L308 398L262 430L176 430L134 392L116 344Z" fill="#2f5b8a"/>
+<path d="M176 428L134 392L118 346L190 372L300 340L320 340L306 397L262 428Z" fill="#1d3a60"/>
+<path class="thin" d="M122 306L156 300L172 330L116 344ZM116 344L172 330L178 362L126 376ZM126 376L178 362L186 396L142 402Z" fill="#e0a92e"/>
+<path d="M156 300L172 330L148 336L140 303ZM172 330L178 362L156 368L148 336ZM178 362L186 396L164 399L156 368Z" fill="#a87415"/>
+<g id="backplates"></g>
+<path class="ink" d="M226 352L286 330L324 376L304 420L324 446L222 446L218 430L250 414Z" fill="#2f5b8a"/>
+<path d="M250 414L322 378L304 420L322 444L262 444Z" fill="#1d3a60"/>
+<path class="ink" d="M236 348L284 324L316 352L284 376L250 374Z" fill="#59657d"/><path d="M240 349L284 328L298 340L254 362Z" fill="#a9b6cc"/>
+<path class="thin" d="M226 446L208 450L222 432ZM250 446L232 452L244 432ZM274 446L256 452L268 432Z" fill="#f4ead0"/>
+</g>
+<g class="near"><use href="#wing" x="226" y="288"/></g>
+<g class="head">
+<path class="ink" d="M186 296L152 244L164 188L118 194L102 238L108 292L134 338Z" fill="#2f5b8a"/>
+<path class="thin" d="M118 194L136 204L126 238L102 238ZM102 238L126 238L130 272L105 268ZM105 268L130 272L146 306L108 292ZM108 292L146 306L156 326L134 338Z" fill="#e0a92e"/>
+<g id="neckplates"></g>
+<g class="fire"><path class="ink" d="M70 208L10 172L22 196L-52 172L-14 206L-60 218L-18 228L-50 262L8 238L4 262L74 224Z" fill="#e8301a"/><path d="M70 210L14 188L22 204L-26 198L4 214L-24 226L12 226L8 242L72 222Z" fill="#ff9a1a"/><path d="M70 212L30 204L-2 210L26 217L20 226L72 219Z" fill="#fff6bd"/></g>
+<g class="jaw"><path class="ink" d="M64 210L142 204L154 218L122 240L104 252L100 238L74 228Z" fill="#1d3a60"/><path d="M74 210L80 197L87 209ZM96 208L102 196L109 207Z" fill="#f4ead0" stroke="#090b16" stroke-width="2"/></g>
+<path class="ink" d="M126 138L186 74L158 136Z" fill="#c9bd9b"/>
+<path class="ink" d="M146 142L236 92L178 160Z" fill="#f4ead0"/><path d="M160 146L236 92L178 158Z" fill="#c9bd9b"/>
+<path class="ink" d="M166 176L216 176L170 194ZM160 194L200 208L154 210Z" fill="#d9182d"/>
+<path class="ink" d="M42 192L54 168L90 156L114 130L152 128L180 152L170 192L142 210L58 212Z" fill="#2f5b8a"/>
+<path d="M58 210L44 192L96 188L140 180L172 176L168 192L142 208Z" fill="#1d3a60"/>
+<path class="thin" d="M50 170L88 154L114 130L152 128L160 138L122 152L92 170L58 180Z" fill="#59657d"/><path d="M58 170L90 157L116 133L148 131L120 144L90 164Z" fill="#a9b6cc"/>
+<path class="thin" d="M126 150L134 128L144 146Z" fill="#d9182d"/>
+<g class="eye"><path d="M94 176L130 157L126 174L104 181Z" fill="#36e0ff" stroke="#090b16" stroke-width="4" stroke-linejoin="round"/><path d="M107 175L122 166L120 172Z" fill="#fff"/></g>
+<path d="M50 190L60 185L58 193Z" fill="#090b16"/>
+<path d="M54 211L61 226L70 211ZM78 210L84 224L92 210ZM102 209L107 221L114 209Z" fill="#f4ead0" stroke="#090b16" stroke-width="2.5" stroke-linejoin="round"/>
+<g class="wave" fill="none" stroke="#fff" stroke-width="7"><path d="M14 176L-2 200L14 224M-10 160L-34 200L-10 240"/></g>
+</g>
+<g>
+<circle class="glow" cx="98" cy="400" r="118" fill="url(#gl)"/>
+<g class="lid"><path class="ink" d="M42 406L54 372L142 372L154 406Z" fill="#59657d"/><path d="M57 376L139 376L143 388L53 388Z" fill="#a9b6cc"/><path class="thin" d="M84 372L112 372L116 406L80 406Z" fill="#d9182d"/></g>
+<g class="glow"><path class="thin" d="M70 404L80 384L92 404Z" fill="#ffc21a"/><path class="thin" d="M88 404L100 376L114 404Z" fill="#36e0ff"/><path class="thin" d="M112 404L122 388L132 404Z" fill="#f2432f"/></g>
+<path class="ink" d="M38 406H158L150 464H46Z" fill="#434e66"/><path d="M42 409H74L68 461H49Z" fill="#7d8aa3"/><path d="M130 409H154L147 461H124Z" fill="#2c354a"/>
+<path class="thin" d="M98 402L124 416L120 444L98 458L76 444L72 416Z" fill="#ffc21a"/><path d="M80 431L98 419L116 431L98 443Z" fill="#090b16"/><path d="M98 421L103 431L98 441L93 431Z" fill="#36e0ff"/>
+</g>
+<path class="ink" d="M150 316L206 300L212 342L186 366L170 392L132 396L120 382L150 366Z" fill="#2f5b8a"/>
+<path class="ink" d="M146 318L176 286L216 296L220 332L184 346Z" fill="#59657d"/><path d="M152 317L178 291L210 299L176 328Z" fill="#a9b6cc"/><path class="thin" d="M186 292L206 262L210 297Z" fill="#d9182d"/>
+<path class="thin" d="M124 380L104 394L128 398ZM136 388L120 406L146 400ZM154 390L142 410L166 396Z" fill="#f4ead0"/>
+<g class="boom"><path class="ink" d="M330 330L346 362L382 346L372 382L408 396L374 412L388 448L350 432L330 466L314 432L276 444L292 410L258 392L294 380L284 344L316 360Z" fill="#ffc21a"/><text x="333" y="408" text-anchor="middle" font-size="33" font-weight="900" font-style="italic" fill="#d9182d" stroke="#090b16" stroke-width="5" paint-order="stroke" transform="rotate(-8 333 400)">BOOM!</text></g>
+</g>
+</svg>
+<nav id="nav"></nav>
+</main>
+<script>
+const NS='http://www.w3.org/2000/svg'
+const make=(name,attrs)=>{const e=document.createElementNS(NS,name);for(const k in attrs)e.setAttribute(k,attrs[k]);return e}
+// Pointed steel plates along a curve, biggest in the middle: the Schuppenrückenpanzer.
+function plates(group,d,count,size,rows){
+  const p=make('path',{d}),L=p.getTotalLength(),g=document.getElementById(group)
+  for(let r=rows-1;r>=0;r--)for(let i=0;i<count;i++){
+    const t=(i+.5+(r%2)*.5)/count;if(t>1)continue
+    const a=p.getPointAtLength(L*t),b=p.getPointAtLength(Math.min(L,L*t+2)),c=p.getPointAtLength(Math.max(0,L*t-2))
+    const angle=Math.atan2(b.y-c.y,b.x-c.x)*180/Math.PI,s=size*(.62+.38*Math.sin(Math.PI*t)),tall=r?20:40
+    const e=make('g',{transform:`translate(${a.x} ${a.y}) rotate(${angle}) translate(0 ${r*size*17}) scale(${s})`})
+    e.append(make('path',{class:'thin',d:`M-15 10L-13-8L6-${tall}L15-6L13 10L0 18Z`,fill:r?'#59657d':'#d9182d'}),
+             make('path',{d:`M-12 8L-10-7L5-${tall-6}L1 12Z`,fill:r?'#a9b6cc':'#f2553c'}))
+    g.append(e)
+  }
+}
+plates('backplates','M172 270L232 262L290 290L318 344',7,1.12,3)
+plates('neckplates','M168 176L158 244L184 288',4,.8,1)
+plates('tailplates','M322 380L360 346L388 330L380 268',4,.8,1)
+for(let i=0;i<16;i++)document.getElementById('rays').append(make('path',{d:'M190 215L172-420L208-420Z',transform:`rotate(${i*22.5} 190 215)`}))
+const states={guard:['Guard','Who goes there?'],listen:['Listen','Speak the secret words!'],yes:['It is him','Welcome back, master!'],no:['Not him','You are not my master!']}
+const nav=document.getElementById('nav')
+function show(s){document.getElementById('dragon').dataset.s=s;document.getElementById('main').dataset.mood=s;document.getElementById('say').textContent=states[s][1];for(const b of nav.children)b.setAttribute('aria-pressed',b.dataset.s===s)}
+for(const s in states){const b=document.createElement('button');b.dataset.s=s;b.textContent=states[s][0];b.onclick=()=>show(s);nav.append(b)}
+show('guard')
+</script>
