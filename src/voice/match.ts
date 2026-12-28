@@ -1,11 +1,17 @@
-import { type Sound, median, medianPitch, mfcc, soundOf, speechSeconds } from './features'
+import { type Sound, colourOf, median, medianPitch, mfcc, soundOf, speechSeconds } from './features'
 
-/** How much looser than the setup recordings his words may be. */
-export const WORD_TOLERANCE = 1.5
+/** How far his words may be from the setup recordings, seen between his own variation and nonsense. */
+export const WORD_TOLERANCE = 0.95
 /** How far, in octaves, his voice may be from its usual height. */
 export const PITCH_TOLERANCE = 0.35
+/** How different his voice may sound. Loose, because distance and room change it too. */
+export const COLOUR_TOLERANCE = 0.8
+
+/** Spreads the scores, so that a small step on the slider makes a small difference. */
+const STEEPNESS = 4
 
 const SETUP_COUNT = 4
+const ALL = [0, 1, 2, 3]
 const SHORTEST_PHRASE = 0.4
 const ODD_ONE_OUT = 1.6
 
@@ -13,6 +19,7 @@ export interface VoiceProfile {
   templates: Sound[]
   wordSpread: number
   pitch: number
+  colour: Float32Array
 }
 
 export type EnrollResult =
@@ -22,46 +29,63 @@ export type EnrollResult =
 /** Ratios are 0 for identical and 1 at the edge of normal variation; the score runs from 0 to 100. */
 export type MatchResult = { kind: 'too-quiet' } | { kind: 'scored'; score: number; words: number; voice: number }
 
+/** Learns his voice and words from four recordings, or says which one to do again. */
 export function enroll(recordings: Float32Array[]): EnrollResult {
   if (recordings.length !== SETUP_COUNT) throw new Error('setup needs four recordings')
-  const templates: Sound[] = []
-  const pitches: number[] = []
   for (const [redo, recording] of recordings.entries()) {
-    const pitch = medianPitch(recording)
-    if (pitch === null) return { ok: false, redo, reason: 'too-quiet' }
+    if (medianPitch(recording) === null) return { ok: false, redo, reason: 'too-quiet' }
     if (speechSeconds(recording) < SHORTEST_PHRASE) return { ok: false, redo, reason: 'too-short' }
-    templates.push(soundOf(recording))
-    pitches.push(pitch)
   }
-
-  const distances = templates.map(a => templates.map(b => (a === b ? 0 : wordDistance(a, b))))
-  const spreadOf = (indices: number[]) =>
-    median(indices.flatMap((a, n) => indices.slice(n + 1).map(b => distances[a][b])))
-  const all = [0, 1, 2, 3]
-  const oddness = all.map(i => {
-    const others = all.filter(j => j !== i)
-    return median(others.map(j => distances[i][j])) / spreadOf(others)
+  const distances = distancesBetween(recordings.map(soundOf))
+  const oddness = ALL.map(i => {
+    const others = ALL.filter(j => j !== i)
+    return median(others.map(j => distances[i][j])) / spreadOf(distances, others)
   })
   const oddest = Math.max(...oddness)
   if (oddest > ODD_ONE_OUT) return { ok: false, redo: oddness.indexOf(oddest), reason: 'different' }
-
-  return { ok: true, profile: { templates, wordSpread: spreadOf(all), pitch: median(pitches) } }
+  return { ok: true, profile: learn(recordings) }
 }
+
+/** For recordings accepted before. It never refuses, so a new version cannot lock him out. */
+export function learn(recordings: Float32Array[]): VoiceProfile {
+  const templates = recordings.map(soundOf)
+  const colours = templates.map(colourOf)
+  return {
+    templates,
+    wordSpread: spreadOf(distancesBetween(templates), ALL),
+    pitch: median(recordings.map(medianPitch).filter(pitch => pitch !== null)),
+    colour: colours[0].map((_, b) => colours.reduce((sum, c) => sum + c[b], 0) / colours.length),
+  }
+}
+
+const distancesBetween = (sounds: Sound[]): number[][] =>
+  sounds.map(a => sounds.map(b => (a === b ? 0 : wordDistance(a, b))))
+
+const spreadOf = (distances: number[][], indices: number[]): number =>
+  median(indices.flatMap((a, n) => indices.slice(n + 1).map(b => distances[a][b])))
+
+/** From a ratio (0 is identical, 1 the edge) to 0 to 100. */
+export const scoreOf = (ratio: number): number => Math.round(100 / (1 + ratio ** STEEPNESS))
 
 export function match(profile: VoiceProfile, recording: Float32Array): MatchResult {
   const pitch = medianPitch(recording)
   if (pitch === null) return { kind: 'too-quiet' }
   const sound = soundOf(recording)
   const [nearest, second] = profile.templates.map(t => wordDistance(t, sound)).sort((a, b) => a - b)
-  const words = (nearest + second) / 2 / (WORD_TOLERANCE * profile.wordSpread)
-  const voice = Math.abs(Math.log2(pitch / profile.pitch)) / PITCH_TOLERANCE
-  return { kind: 'scored', score: Math.round(100 / (1 + Math.max(words, voice))), words, voice }
+  // Played backwards, his words are nonsense in his own voice and room: the yardstick for "something else".
+  const nonsense = Math.min(...profile.templates.slice(0, 2).map(t => wordDistance(t, sound, true)))
+  const words = (nearest + second) / 2 / Math.sqrt(nonsense * profile.wordSpread) / WORD_TOLERANCE
+  const colour = colourOf(sound)
+  const difference = Math.sqrt(colour.reduce((sum, v, b) => sum + (v - profile.colour[b]) ** 2, 0) / colour.length)
+  const voice = Math.hypot(Math.log2(pitch / profile.pitch) / PITCH_TOLERANCE, difference / COLOUR_TOLERANCE)
+  return { kind: 'scored', score: scoreOf(Math.max(words, voice)), words, voice }
 }
 
 /** Dynamic time warping: the average difference once one recording is stretched to fit the other. */
-function wordDistance(x: Sound, y: Sound): number {
+function wordDistance(x: Sound, y: Sound, backwards = false): number {
   const room = x.room.map((v, i) => Math.max(v, y.room[i]))
   const a = mfcc(x, room)
+  if (backwards) a.reverse()
   const b = mfcc(y, room)
   const slope = b.length / a.length
   const band = Math.max(slope, 1, 0.25 * b.length)

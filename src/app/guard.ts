@@ -2,7 +2,7 @@ import { Tries } from '../box/lock'
 import { getSettings } from '../box/store'
 import { Dragon } from '../dragon/dragon'
 import { stopSpeaking } from '../dragon/speak'
-import { type VoiceProfile, enroll, match } from '../voice/match'
+import { type VoiceProfile, learn, match } from '../voice/match'
 import { listen } from '../voice/microphone'
 import { el } from './dom'
 import { button } from './icons'
@@ -15,7 +15,7 @@ const tries = new Tries()
 export const guard: Screen = (host, go) => {
   const leaving = new AbortController()
   let profile: VoiceProfile | null = null
-  let strictness = 0
+  let opensAt = 0
   const stage = el('button', { className: 'stage', testid: 'dragon', ariaLabel: 'Wake the dragon', onclick: () => void challenge() })
   const dragon = new Dragon(stage)
   stage.disabled = true
@@ -23,9 +23,8 @@ export const guard: Screen = (host, go) => {
   void dragon.show('guard')
 
   void getSettings().then(settings => {
-    const fit = enroll(settings.setup!)
-    if (fit.ok) profile = fit.profile
-    strictness = settings.strictness
+    profile = learn(settings.setup!)
+    opensAt = settings.opensAt
     stage.disabled = false
   })
 
@@ -55,7 +54,7 @@ export const guard: Screen = (host, go) => {
       await dragon.show('too-quiet')
       return false
     }
-    if (result.score >= strictness) {
+    if (result.score >= opensAt) {
       tries.hit()
       await dragon.show('match')
       return true

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { RATE } from '../src/voice/features'
-import { enroll, match } from '../src/voice/match'
+import { enroll, learn, match, scoreOf } from '../src/voice/match'
 import { type Syllable, mix, noise, say } from './synth'
 
 const words: Syllable[] = ['a', 'i', 'u', 'o']
@@ -82,4 +82,23 @@ test.each([1, 0.5, 0.2])('in a room with noise, at loudness %f, it is still him'
 test.each([[0.006, false], [0.01, true]])('a normal voice over noise of %f is heard', (loudness, rumble) => {
   const quiet = say(words, { pitch: 305, gain: 0.3 })
   expect(match(profile, mix(quiet, noise(quiet.length, loudness, rumble))).kind).toBe('scored')
+})
+
+test('scores are spread out: the slider has room between him and anything else', () => {
+  expect(him).toBeGreaterThan(65)
+  expect(wrongScore).toBeLessThan(35)
+  expect(score(say(words, { pitch: 120 }))).toBeLessThan(35)
+})
+
+test('recordings accepted by an older version still work, even if one would be refused today', () => {
+  const old = learn([good1, whispered, good2, good3])
+  const result = match(old, good4)
+  expect(result.kind === 'scored' && result.score).toBeGreaterThan(50)
+})
+
+test('the score is that of the weaker of words and voice', () => {
+  const result = match(profile, say(words, { pitch: 210 }))
+  if (result.kind !== 'scored') throw new Error('too quiet')
+  expect(result.score).toBe(Math.min(scoreOf(result.words), scoreOf(result.voice)))
+  expect(scoreOf(result.words)).toBeGreaterThan(scoreOf(result.voice))
 })

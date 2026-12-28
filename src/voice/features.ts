@@ -13,7 +13,11 @@ const HOP = 160
 const FFT_SIZE = 512
 const MEL_BANDS = 26
 const MEL_FLOOR = 1e-5
+const COLOUR_FLOOR = 1e-4
 const COEFFICIENTS = 12
+/** Measured on real speech: voices show a pitch in over a fifth of their frames, whispers in under a sixth. */
+const VOICED_SHARE = 0.18
+const REPEATS = 0.18
 
 export function resample(samples: Float32Array, fromRate: number): Float32Array {
   if (fromRate === RATE) return samples
@@ -115,11 +119,32 @@ export function mfcc(sound: Sound, room = sound.room): Float32Array[] {
     return Float32Array.from({ length: COEFFICIENTS }, (_, k) =>
       logs.reduce((sum, v, b) => sum + v * cosines[k][b], 0))
   })
+  scale(frames, 0.1)
+  // How the sound is changing says more about the words than how it is.
+  const at = (i: number, k: number) => frames[Math.max(0, Math.min(frames.length - 1, i))][k]
+  const changes = frames.map((_, i) => Float32Array.from({ length: COEFFICIENTS }, (_, k) =>
+    [1, 2, 3].reduce((sum, d) => sum + d * (at(i + d, k) - at(i - d, k)), 0) / 28))
+  scale(changes, 0.01)
+  return frames.map((frame, i) => Float32Array.of(...frame, ...changes[i].map(v => 0.7 * v)))
+}
+
+/** Brings every column to mean 0 and spread 1, which takes out most of who is speaking and from where. */
+function scale(frames: Float32Array[], least: number): void {
   for (let k = 0; k < COEFFICIENTS; k++) {
     const mean = frames.reduce((sum, frame) => sum + frame[k], 0) / frames.length
-    for (const frame of frames) frame[k] -= mean
+    const spread = Math.sqrt(frames.reduce((sum, frame) => sum + (frame[k] - mean) ** 2, 0) / frames.length) + least
+    for (const frame of frames) frame[k] = (frame[k] - mean) / spread
   }
-  return frames
+}
+
+/** What the voice is like, whatever it says: its average sound per band, independent of loudness. */
+export function colourOf(sound: Sound): Float32Array {
+  const colour = new Float32Array(MEL_BANDS)
+  for (const bands of sound.bands) {
+    bands.forEach((v, b) => { colour[b] += Math.log(v + Math.max(COLOUR_FLOOR, sound.room[b])) / sound.bands.length })
+  }
+  const level = colour.reduce((sum, v) => sum + v, 0) / MEL_BANDS
+  return colour.map(v => v - level)
 }
 
 /** How high the voice is, in Hz. Null when it has no pitch, as in a whisper. */
@@ -133,7 +158,7 @@ export function medianPitch(samples: Float32Array): number | null {
     const pitch = framePitch(samples.subarray(n * FRAME, (n + 2) * FRAME))
     if (pitch !== null) pitches.push(pitch)
   }
-  return pitches.length === 0 || pitches.length < 0.2 * spoken ? null : median(pitches)
+  return pitches.length === 0 || pitches.length < VOICED_SHARE * spoken ? null : median(pitches)
 }
 
 export function median(values: number[]): number {
@@ -151,7 +176,7 @@ function framePitch(frame: Float32Array): number | null {
   // filtered out, only a real voice still repeats.
   const source = flatten(frame)
   const repeats = (lag: number) =>
-    Math.max(similarityAt(source, lag - 1), similarityAt(source, lag), similarityAt(source, lag + 1)) > 0.25
+    Math.max(similarityAt(source, lag - 1), similarityAt(source, lag), similarityAt(source, lag + 1)) > REPEATS
 
   const peaks: number[] = []
   for (let n = 1; n < similarity.length - 1; n++) {

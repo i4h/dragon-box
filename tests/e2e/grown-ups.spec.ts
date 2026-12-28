@@ -40,13 +40,14 @@ test('a wrong PIN stays out, without a lockout, and the right one opens the vaul
 
 test('a stricter dragon refuses what it accepted before', async ({ page }) => {
   const next = await setUp(page)
-  const fair = () => heard(say(words, { pitch: 322 }))
+  const fair = () => heard(say(words, { pitch: 331 }))
   await enter(page)
-  await expect(page.getByTestId('strictness')).toHaveValue('51')
+  await expect(page.getByTestId('strictness')).toHaveValue('45')
   next.push(fair())
   await page.getByTestId('try-voice').click()
   await expect(page.getByTestId('try-result')).toHaveText(/^Score \d+: the vault opens$/)
-  await page.getByTestId('strictness').fill('69')
+  await expect(page.getByTestId('try-parts')).toHaveText(/^Words \d+, voice \d+\. The lower one counts\.$/)
+  await page.getByTestId('strictness').fill('70')
   next.push(fair())
   await page.getByTestId('try-voice').click()
   await expect(page.getByTestId('try-result')).toHaveText(/^Score \d+: the vault stays shut$/)

@@ -38,18 +38,18 @@ export const setup: Screen = (host, go) => {
         button('voice', 'Use the voice test recordings', 'reuse', () => void trialThreshold().then(t => goodToKnow(old, t)))))
   }
 
-  function goodToKnow(recordings: Float32Array[], strictness?: number) {
+  function goodToKnow(recordings: Float32Array[], opensAt?: number) {
     step('Good to know',
       el('ul', {},
         el('li', {}, 'The grown-up door: hold the shield in the corner, then enter your PIN.'),
         el('li', {}, 'Forgotten PINs cannot be recovered. You would have to install the app again and restore a backup.'),
         el('li', {}, 'Everything is only on this phone. Save a backup now and then.'),
         el('li', {}, 'This is a toy, not a safe. Keep truly private things out of it.')),
-      button('shield', 'Wake the dragon', 'finish-setup', () => void finish(recordings, strictness), { look: 'gold' }))
+      button('shield', 'Wake the dragon', 'finish-setup', () => void finish(recordings, opensAt), { look: 'gold' }))
   }
 
-  async function finish(recordings: Float32Array[], strictness?: number) {
-    await saveSettings({ pin, setup: recordings, ...(strictness === undefined ? {} : { strictness }) })
+  async function finish(recordings: Float32Array[], opensAt?: number) {
+    await saveSettings({ pin, setup: recordings, ...(opensAt === undefined ? {} : { opensAt }) })
     navigator.storage?.persist?.().catch(() => {})
     go('guard')
   }

@@ -25,6 +25,9 @@ interface TrialDB extends DBSchema {
   settings: { key: string; value: number }
 }
 
+/** Named anew when scores change their meaning, so that an old threshold is not kept. */
+const THRESHOLD = 'threshold-2'
+
 const db = openDB<TrialDB>('voice-trial', 1, {
   upgrade(db) {
     db.createObjectStore('clips', { keyPath: 'id' }).createIndex('at', 'at')
@@ -61,9 +64,9 @@ export async function clearAll(): Promise<void> {
 }
 
 export async function getThreshold(): Promise<number | null> {
-  return (await (await db).get('settings', 'threshold')) ?? null
+  return (await (await db).get('settings', THRESHOLD)) ?? null
 }
 
 export async function setThreshold(threshold: number): Promise<void> {
-  await (await db).put('settings', threshold, 'threshold')
+  await (await db).put('settings', threshold, THRESHOLD)
 }

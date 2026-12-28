@@ -9,13 +9,13 @@ export interface Settings {
   pin: { salt: string; hash: string } | null
   /** The four recordings of his secret words. */
   setup: Float32Array[] | null
-  /** The score, from 0 to 100, at which the dragon opens the box. */
-  strictness: number
+  /** The score, from 0 to 100, at which the dragon opens the box. Named anew when scores change their meaning. */
+  opensAt: number
   readingLanguage: 'de-DE' | 'en-GB'
   lastBackup: string | null
 }
 
-const DEFAULTS: Settings = { pin: null, setup: null, strictness: 51, readingLanguage: 'de-DE', lastBackup: null }
+const DEFAULTS: Settings = { pin: null, setup: null, opensAt: 45, readingLanguage: 'de-DE', lastBackup: null }
 export const BIN_DAYS = 30
 export const DAY = 24 * 60 * 60 * 1000
 

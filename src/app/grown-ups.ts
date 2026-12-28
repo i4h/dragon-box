@@ -1,6 +1,6 @@
 import { backupSaved, makeBackup, restoreBackup } from '../box/backup'
 import { BIN_DAYS, DAY, type Settings, binned, emptyBin, getSettings, restore, saveSettings, treasures } from '../box/store'
-import { enroll, match } from '../voice/match'
+import { learn, match, scoreOf } from '../voice/match'
 import { listen } from '../voice/microphone'
 import { el } from './dom'
 import { button } from './icons'
@@ -53,27 +53,29 @@ export const grownUps: Screen = (host, go) => {
   }
 
   function dragonCard(settings: Settings) {
-    let strictness = settings.strictness
-    const value = el('output', {}, String(strictness))
+    let { opensAt } = settings
+    const value = el('output', {}, String(opensAt))
     const slider = el('input', { type: 'range', min: '25', max: '70', step: '1', testid: 'strictness', ariaLabel: 'How strict the dragon is' })
-    slider.value = String(strictness)
+    slider.value = String(opensAt)
     slider.oninput = () => {
-      strictness = Number(slider.value)
+      opensAt = Number(slider.value)
       value.textContent = slider.value
-      void saveSettings({ strictness })
+      void saveSettings({ opensAt })
     }
     const result = el('p', { className: 'message', testid: 'try-result', attrs: { role: 'status' } })
+    const parts = el('p', { testid: 'try-parts' })
     const attempt = button('voice', 'Try a voice', 'try-voice', async () => {
       attempt.disabled = true
       result.textContent = 'Get ready…'
+      parts.textContent = ''
       const heard = await listen({
         onReady: () => { result.textContent = 'Speak now!' },
         onLevel: () => {},
       }, undefined, leaving.signal).catch(() => ({ kind: 'interrupted' as const }))
-      const fit = enroll(settings.setup!)
-      const answer = heard.kind === 'ok' && fit.ok ? match(fit.profile, heard.samples) : null
+      const answer = heard.kind === 'ok' ? match(learn(settings.setup!), heard.samples) : null
       if (answer?.kind === 'scored') {
-        result.textContent = `Score ${answer.score}: the vault ${answer.score >= strictness ? 'opens' : 'stays shut'}`
+        result.textContent = `Score ${answer.score}: the vault ${answer.score >= opensAt ? 'opens' : 'stays shut'}`
+        parts.textContent = `Words ${scoreOf(answer.words)}, voice ${scoreOf(answer.voice)}. The lower one counts.`
       } else {
         result.textContent = MIC_PROBLEMS[heard.kind === 'ok' ? 'silent' : heard.kind]
       }
@@ -82,7 +84,7 @@ export const grownUps: Screen = (host, go) => {
     return el('section', {}, el('h2', {}, 'The dragon'),
       el('label', { className: 'strict' }, el('span', {}, 'Friendly'), slider, el('span', {}, 'Strict'), value),
       el('p', {}, 'The vault opens at this score or above. If it turns him away, make it friendlier.'),
-      attempt, result,
+      attempt, result, parts,
       button('voice', 'Record his voice again', 'new-voice', () => inside('His voice', teach(setup =>
         void saveSettings({ setup }).then(overview), leaving.signal))))
   }

@@ -56,11 +56,11 @@ test('the bin empties after 30 days, not after 29', async () => {
 
 test('settings keep what was not changed', async () => {
   expect(await store.getSettings()).toEqual({
-    pin: null, setup: null, strictness: 51, readingLanguage: 'de-DE', lastBackup: null,
+    pin: null, setup: null, opensAt: 45, readingLanguage: 'de-DE', lastBackup: null,
   })
-  await store.saveSettings({ strictness: 60 })
+  await store.saveSettings({ opensAt: 60 })
   await store.saveSettings({ readingLanguage: 'en-GB' })
-  expect(await store.getSettings()).toMatchObject({ strictness: 60, readingLanguage: 'en-GB', pin: null })
+  expect(await store.getSettings()).toMatchObject({ opensAt: 60, readingLanguage: 'en-GB', pin: null })
 })
 
 test('throwing away writes no picture again, so it works on a full phone', async () => {
@@ -98,4 +98,10 @@ test('a lost connection is opened again', async () => {
   } finally {
     IDBDatabase.prototype.transaction = real
   }
+})
+
+test('a strictness from the old matching is forgotten, his recordings are not', async () => {
+  const setup = [Float32Array.of(1)]
+  await store.saveSettings({ setup, strictness: 40 } as object)
+  expect(await store.getSettings()).toMatchObject({ opensAt: 45, setup })
 })
