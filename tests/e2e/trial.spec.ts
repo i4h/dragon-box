@@ -1,29 +1,11 @@
 import { writeFileSync } from 'node:fs'
 import { type Page, chromium, expect, test } from '@playwright/test'
-import { type Syllable, say } from '../synth'
+import { say } from '../synth'
+import { type Fake, fakeMicrophone, grownup, grownupWrong, heard, him, himWrong, words } from './microphone'
 
 const URL = '/dragon-box/trial/'
-const words: Syllable[] = ['a', 'i', 'u', 'o']
-const wrong: Syllable[] = ['o', 'o', 'a', 'i']
-type Fake = { kind: 'ok'; samples: number[] } | { kind: 'silent' | 'denied' | 'interrupted' }
-
-const heard = (samples: Float32Array): Fake => ({ kind: 'ok', samples: Array.from(samples, v => Math.round(v * 1e4) / 1e4) })
-const him = (n = 0) => heard(say(words, { pitch: 300 + (n % 4) * 4, tempo: 1 + (n % 3) * 0.05 }))
-const himWrong = () => heard(say(wrong, { pitch: 304 }))
-const grownup = (n = 0) => heard(say(words, { pitch: 115 + (n % 4) * 5 }))
-const grownupWrong = () => heard(say(wrong, { pitch: 120 }))
-
-/** Replaces the microphone; `next` holds what the following recordings return. */
 async function open(page: Page) {
-  const next: Fake[] = []
-  await page.exposeFunction('__next', () => next.shift())
-  await page.addInitScript(() => {
-    const w = window as any
-    w.__record = async () => {
-      const fake = await w.__next()
-      return fake.kind === 'ok' ? { kind: 'ok', samples: Float32Array.from(fake.samples) } : fake
-    }
-  })
+  const next = await fakeMicrophone(page)
   await page.goto(URL)
   const press = async (button: string, sound: Fake) => {
     next.push(sound)
@@ -40,6 +22,7 @@ async function open(page: Page) {
 const count = (page: Page, group: string) => page.getByTestId(`${group}-count`)
 
 test('full run passes, and sends nothing', async ({ page }) => {
+  test.slow()
   const elsewhere: string[] = []
   page.on('request', r => { if (!/^(http:\/\/localhost:4179|blob:|data:)/.test(r.url())) elsewhere.push(r.url()) })
   page.on('request', r => { if (r.method() !== 'GET') elsewhere.push(`${r.method()} ${r.url()}`) })

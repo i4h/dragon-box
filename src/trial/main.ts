@@ -1,6 +1,7 @@
 import { medianPitch } from '../voice/features'
 import { type VoiceProfile, enroll } from '../voice/match'
-import { type Recording, record } from '../voice/record'
+import { listen } from '../voice/microphone'
+import type { Recording } from '../voice/record'
 import { attemptOf, profileOf } from './evaluate'
 import { toExport } from './exportFile'
 import { type Attempt, MARKS, type Who, chooseThreshold, verdict } from './report'
@@ -25,10 +26,6 @@ const PROBLEMS = {
   interrupted: 'Oops, that stopped. Try again!',
   silent: 'Louder, please!',
 }
-
-/** Tests stand in for the microphone here; other builds leave this out. */
-const listen: typeof record =
-  import.meta.env.MODE === 'test' && '__record' in window ? (window.__record as typeof record) : record
 
 const page = document.querySelector<HTMLElement>('#page')!
 let clips: SavedClip[] = []

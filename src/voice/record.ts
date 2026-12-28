@@ -21,12 +21,17 @@ export interface Listener {
   onLevel(level: number): void
 }
 
-/** Records until he stops speaking. Call it straight from a tap, or iOS keeps the sound off. */
-export async function record(listener: Listener): Promise<Recording> {
+/**
+ * Records until he stops speaking. Call it straight from a tap, or iOS keeps the
+ * sound off. The microphone opens only once `before` is done, so that it never
+ * hears the dragon.
+ */
+export async function record(listener: Listener, before?: () => Promise<void>): Promise<Recording> {
   const context = new AudioContext()
   let stream: MediaStream | undefined
   try {
     const resumed = context.resume()
+    await before?.()
     try {
       stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
