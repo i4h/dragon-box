@@ -4,8 +4,25 @@ A treasure box for a child, guarded by a dragon that opens it when it hears the
 right secret words in the right voice. It is a toy, not a safe: nothing is
 encrypted, so keep truly private things out of it.
 
-So far there is only the voice test, at `/dragon-box/trial/`. It measures whether
-the dragon can tell a child from a grown-up well enough.
+- The app: https://i4h.github.io/dragon-box/
+- The voice test: https://i4h.github.io/dragon-box/trial/
+
+Put the app on the phone's home screen before setting it up. It works without
+internet. Treasures, voice samples and the PIN stay in the phone's browser storage;
+nothing is sent anywhere. If the phone is lost, only a backup brings the treasures
+back. A backup file holds pictures and texts unencrypted.
+
+**The grown-up area:** hold the shield in the corner for a second, then enter the PIN.
+
+## How it is built
+
+- `src/voice/`: recording and comparing voices, without any page code
+- `src/box/`: treasures, bin, backup, PIN and lock
+- `src/dragon/`: the dragon, its lines and the reading voice
+- `src/app/`: one file per screen
+- `src/trial/`: the voice test page
+
+A new version reaches the phone the next time the app is closed and opened again.
 
 ## The voice test
 
